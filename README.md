@@ -36,7 +36,7 @@ When a session is waiting for your approval, the bell rings, so you don't come b
 20 minutes later to find it stuck. Hold two keys and talk to answer it.
 
 - **Hear every session.** Each reply is read aloud, starting with its project and session name.
-  Long replies become a two-sentence summary.
+  Long replies become a short spoken summary.
 - **Know when you're needed.** A double cowbell strike means a session needs you, a tick that it's
   done, a low tone that it failed. Focus mode stays quiet until something needs you.
 - **Talk back.** Hold ⌃⌥ and speak, and the words are typed where you are. Add ⇧ to send them
