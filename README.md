@@ -25,11 +25,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/VedangP57/cowbell/raw/main/assets/demo.mp4">
+  <a href="https://vedangp57.github.io/cowbell/assets/demo.mp4">
     <img src="assets/demo.gif" alt="Cowbell demo: the panel rings for a session that needs approval, reads replies aloud, and announces a question and a failure" width="800">
   </a>
   <br>
-  <sub>Silent preview. <a href="https://github.com/VedangP57/cowbell/raw/main/assets/demo.mp4"><b>Watch it with sound (34 s)</b></a>, because Cowbell is something you hear.</sub>
+  <sub>Silent preview. <a href="https://vedangp57.github.io/cowbell/assets/demo.mp4"><b>Watch it with sound (34 s)</b></a>, because Cowbell is something you hear.</sub>
 </p>
 
 Shepherds hang a bell on every animal so they can tell where it is without looking.
