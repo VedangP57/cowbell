@@ -485,7 +485,8 @@ final class PushToTalk {
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
         DispatchQueue.global().async {
             serviceQueue.sync {}      // let listen_start and anything before it go out first
-            let r = askService(["type": "dictate", "path": dictationWav, "mode": mode, "front_app": front])
+            let r = askService(["type": "dictate", "path": dictationWav, "mode": mode, "front_app": front,
+                                "can_paste": AXIsProcessTrusted()])
             DispatchQueue.main.async { self.deliver(r) }
         }
     }
@@ -663,6 +664,7 @@ final class Store: ObservableObject {
     @Published var history: [[String: Any]] = []
     @Published var dictations: [[String: Any]] = []
     @Published var micLevel: CGFloat = 0
+    @Published var keysAllowed = true    // Input Monitoring: without it, holding ⌃⌥ can't be seen
     var stamps: [String: Date] = [:]
 
     func readJSON(_ path: String) -> Any? {
@@ -987,6 +989,7 @@ struct DictationRow: View {
             switch d["action"] as? String ?? "" {
             case "reply": return ("arrowshape.turn.up.left", "Sent to \(target.isEmpty ? "the session" : target)")
             case "pane": return ("terminal", target.isEmpty ? "Typed into the terminal" : "Typed into \(target)")
+            case "copy": return ("doc.on.clipboard", "Copied: press ⌘V to paste")
             default:
                 let a = appName(d["app"] as? String ?? "")
                 return ("doc.on.clipboard", a.isEmpty ? "Pasted" : "Pasted into \(a)")
@@ -1262,8 +1265,14 @@ struct Dashboard: View {
 
     var footer: some View {
         HStack(spacing: 2) {
-            Text(!store.dictationOn ? "⌃⌥S skip · ⌃⌥L replay" : (store.voiceOn ? "⌃⌥ hold to talk · ⌃⌥⇧ reply" : "⌃⌥ hold to talk"))
-                .font(.system(size: 11)).foregroundStyle(.tertiary)
+            if store.dictationOn && !store.keysAllowed {
+                Button("Allow Input Monitoring to hold ⌃⌥") { NSWorkspace.shared.open(inputMonitoringSettings) }
+                    .buttonStyle(.plain).font(.system(size: 11, weight: .medium)).foregroundStyle(.orange)
+                    .help("macOS hides held keys from Cowbell until it's allowed. Add Cowbell in Privacy & Security → Input Monitoring.")
+            } else {
+                Text(!store.dictationOn ? "⌃⌥S skip · ⌃⌥L replay" : (store.voiceOn ? "⌃⌥ hold to talk · ⌃⌥⇧ reply" : "⌃⌥ hold to talk"))
+                    .font(.system(size: 11)).foregroundStyle(.tertiary)
+            }
             Spacer()
             if store.voiceOn {
                 IconButton(symbol: "text.bubble", help: "Catch me up  ⌃⌥C") { post(["type": "catchup"]) }
@@ -1552,10 +1561,27 @@ if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
 }
 log("microphone permission: \(AVCaptureDevice.authorizationStatus(for: .audio).rawValue) (3 = allowed)")
 
+// Holding ⌃⌥ is seen by reading the keyboard state, which needs Input Monitoring. Without it macOS reports
+// no keys held and nothing happens at all, so say so. macOS can drop the permission when the app is rebuilt.
+let inputMonitoringSettings = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!
+func checkInputMonitoring(atStart: Bool = false) {
+    let ok = CGPreflightListenEventAccess()
+    if atStart || ok != menu.store.keysAllowed {
+        log(ok ? "input monitoring: allowed" : "input monitoring: NOT allowed, so holding ⌃⌥ can't be seen")
+    }
+    menu.store.keysAllowed = ok
+    if atStart && !ok && menu.store.dictationOn {
+        _ = CGRequestListenEventAccess()
+        ptt.pill.show(.failed("Allow Input Monitoring to hold ⌃⌥"))
+    }
+}
+checkInputMonitoring(atStart: true)
+
 var lastState = false
 var ticks = 0
 Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
     ticks += 1
+    checkInputMonitoring()
     if Date() < ptt.selfRecordingUntil { return }   // our own dictation is not a call
     let now = micInUse()
     if now != lastState {

@@ -303,6 +303,7 @@ def load_cues():
                 a = a.mean(axis=1)
             n = int(len(a) * SR / sr)
             a = np.interp(np.linspace(0, len(a) - 1, n), np.arange(len(a)), a).astype(np.float32)
+            a = a[:np.nonzero(np.abs(a) > np.abs(a).max() * 1e-3)[0][-1] + 1]   # Apple's files end in silence
             _cues[name] = np.concatenate([a * 0.5, np.zeros(int(SR * 0.08), np.float32)])
         except Exception as e:
             log(f"cue {f} not loaded: {e!r}")
@@ -369,7 +370,7 @@ def speak(model, stream, item, cancel) -> bool:
     write_status()
     cue = cue_for(item) if cfg().get("sound_cues", True) else ""
     log(f"speaking [{item.get('kind')}|{item.get('project')}|{voice}|cue={cue or '-'}] {text[:160]!r}")
-    t0, first, n = time.perf_counter(), None, 0
+    t0, first, words, n = time.perf_counter(), None, None, 0
     chunks = [_cues[cue]] if cue in _cues else []
 
     def play(audio):
@@ -383,8 +384,9 @@ def speak(model, stream, item, cancel) -> bool:
             stream.write(audio[i:i + 2400])
             n += len(audio[i:i + 2400])
 
-    for c in chunks:
-        play(c)
+    # The cue plays while the first sentence is generated, so the words follow it without a wait.
+    cue_done = threading.Thread(target=lambda: [play(c) for c in chunks], daemon=True)
+    cue_done.start()
     parts = list(sentences(text))
     now_info.clear()
     now_info.update({"text": text, "sentences": parts, "index": 0, "started": time.time(), "voice": voice})
@@ -400,11 +402,16 @@ def speak(model, stream, item, cancel) -> bool:
                     r = next(gen, None)
                 if r is None:
                     break
+                cue_done.join()
+                if words is None:
+                    words = time.perf_counter() - t0
+                    log(f"words after {words*1000:.0f} ms")
                 play(np.asarray(r.audio, dtype=np.float32).reshape(-1))
                 if cancel.is_set():
                     break
         except Exception as e:  # one bad sentence shouldn't kill the service
             log(f"synth error: {e!r}")
+    cue_done.join()
     done = not cancel.is_set()
     log(f"played {n/SR:.1f} s" + ("" if done else " (cut off)"))
     return done
@@ -878,7 +885,8 @@ def dictate(msg: dict) -> dict:
             if r.returncode == 0:
                 return {"ok": True, "text": text, "raw": raw, "action": "pane", "target": title}
             log(f"herdr pane send-text failed: {r.stderr.strip()[:200]}")
-    return {"ok": True, "text": text, "raw": raw, "action": "paste"}
+    # Pasting needs Accessibility; without it the helper only copies, and the history must say so.
+    return {"ok": True, "text": text, "raw": raw, "action": "paste" if msg.get("can_paste", True) else "copy"}
 
 
 def set_listening(on: bool):

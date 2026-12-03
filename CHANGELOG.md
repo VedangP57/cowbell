@@ -2,6 +2,17 @@
 
 All notable changes to Cowbell. Versions follow [semantic versioning](https://semver.org).
 
+## 0.1.1 — 2026-12-03
+
+- Words start sooner: the first sentence is generated while the cue plays, and the tick no longer
+  carries half a second of silence. The cue sounds at once and the words follow in about 0.2–0.5 s.
+- If macOS hasn't allowed Input Monitoring, Cowbell says so (in the pill and the panel) instead of
+  silently ignoring ⌃⌥. The README explains how to allow it.
+- The Dictation tab says "Copied" when the text was only copied because Accessibility is off.
+- Speech follows the current audio output, so headphones plugged in later are used.
+- Push-to-talk can no longer leave speech stuck on hold, and says when the microphone gave no sound.
+- The release script refuses to publish the checksum of a failed download, or a branch not built on main.
+
 ## 0.1.0 — 2026-12-03
 
 First public release.

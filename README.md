@@ -47,8 +47,8 @@ When a session is waiting for your approval, the bell rings, so you don't come b
   done, a low tone that it failed. Focus mode stays quiet until something needs you.
 - **Talk back.** Hold ⌃⌥ and speak, and the words are typed where you are. Add ⇧ to send them
   straight to the session that just spoke.
-- **A voice that runs on your Mac.** Kokoro and Whisper run locally on MLX. Speech starts about
-  0.1–0.4 s after a reply arrives. No API key, no extra cost.
+- **A voice that runs on your Mac.** Kokoro and Whisper run locally on MLX. The cue sounds at once
+  and the words start about 0.2–0.5 s after a reply arrives. No API key, no extra cost.
 - **Polite.** It goes quiet while you're on a call or dictating, and after a call it tells you what came in.
 
 ## Why Cowbell
@@ -215,6 +215,17 @@ run `./install.sh` to rebuild.
    `unset CLAUDE_CONFIG_DIR && claude`.
 2. Check `~/.local/state/cowbell/daemon.log`, which records every queued and spoken item.
 3. Restart: `launchctl kickstart -k gui/$UID/local.cowbell` and `…-helper`.
+</details>
+
+<details>
+<summary><b>If holding ⌃⌥ does nothing</b></summary>
+
+Cowbell needs **Input Monitoring** to see the keys you hold. Without it, macOS hides them and nothing
+happens: no pill, no error. The panel then shows "Allow Input Monitoring to hold ⌃⌥".
+
+Open System Settings → Privacy & Security → Input Monitoring, remove Cowbell with **−**, add
+`~/.local/share/cowbell/Cowbell.app` with **+**, and turn it on. macOS can drop this permission when
+the app is rebuilt, so check here first after `cowbell setup`.
 </details>
 
 <details>

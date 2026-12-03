@@ -40,11 +40,30 @@ d.pending.clear()
 check("who() joins project and title", d.who({"project": "acme_api", "title": "auth refactor"}).startswith("acme api, auth refactor"))
 b = d.cowbell_cue(); d._cues.clear(); d.load_cues()
 check("needs-you cue is the cowbell, not a system sound", 0.3 < len(b) / d.SR < 1.0 and 0 < abs(b).max() <= 0.5 and d._cues["alert"][:len(b)].tolist() == b.tolist())
+check("done cue has no long silent tail", "done" not in d._cues or len(d._cues["done"]) / d.SR < 0.3)
+# The first sentence is generated while the cue plays, so the words follow the cue without a wait.
+import time, types, numpy as np, threading
+class Out:
+    def write(self, a): time.sleep(len(a) / d.SR)
+calls = []
+class Model:
+    def generate(self, **k):
+        calls.append(time.perf_counter()); time.sleep(0.25)
+        yield types.SimpleNamespace(audio=np.zeros(240, np.float32))
+d.cue_for = lambda item: "test"; d._cues["test"] = np.zeros(int(d.SR * 0.4), np.float32)
+d.HISTORY = os.path.join(tmp, "history.json"); d.remember = lambda *a: None
+t = time.perf_counter(); d.speak(Model(), Out(), {"kind": "notice", "text": "Hello there."}, threading.Event()); took = time.perf_counter() - t
+check("speech is generated while the cue plays", calls and calls[0] - t < 0.15 and took < 0.55)
+# Without Accessibility the text is only copied, and the dictation history says so.
+d.stt = types.SimpleNamespace(generate=lambda *a, **k: types.SimpleNamespace(text="hello world")); d.stt_ready.set(); d.cleanup = lambda r: r
+r1 = d.dictate({"path": "x", "mode": "insert", "front_app": "com.apple.Safari", "can_paste": False})
+r2 = d.dictate({"path": "x", "mode": "insert", "front_app": "com.apple.Safari"})
+check("dictation without Accessibility is recorded as copied", r1.get("action") == "copy" and r2.get("action") == "paste")
 EOF
 )
 print -l -- ${(M)${(f)logic}:#(PASS|FAIL)*}
-# fail on any FAIL line, and also if the script crashed before printing all 10 PASS lines
-[[ $logic == *FAIL* || ${#${(M)${(f)logic}:#PASS*}} -ne 11 ]] && { fail=1; [[ $logic == *Traceback* ]] && print -r -- "$logic" | tail -5; }
+# fail on any FAIL line, and also if the script crashed before printing all 14 PASS lines
+[[ $logic == *FAIL* || ${#${(M)${(f)logic}:#PASS*}} -ne 14 ]] && { fail=1; [[ $logic == *Traceback* ]] && print -r -- "$logic" | tail -5; }
 
 # 2b. The installer records which parts are installed and never edits config.json.
 line=$(grep -F '> $S/installed' $REPO/install.sh)
