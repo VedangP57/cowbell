@@ -65,6 +65,10 @@ print -r -- "$*"' > $td/install.sh; chmod +x $td/install.sh
 rm -r $td
 grep -qF 'REPO=${COWBELL_SOURCE:-${0:A:h}}' $REPO/install.sh && ok "install.sh honours COWBELL_SOURCE" || bad "install.sh honours COWBELL_SOURCE"
 
+# 2d. The release script refuses before it changes anything.
+$REPO/scripts/release.sh 1.2 --dry-run >/dev/null 2>&1 && bad "release refuses a bad version" || { [[ -x $REPO/scripts/release.sh ]] && ok "release refuses a bad version" || bad "release refuses a bad version (no script)"; }
+$REPO/scripts/release.sh 9.9.9 --dry-run >/dev/null 2>&1 && bad "release refuses a missing changelog entry" || { [[ -x $REPO/scripts/release.sh ]] && ok "release refuses a missing changelog entry" || bad "release refuses a missing changelog entry (no script)"; }
+
 # 3. Running service: exactly one copy, a second copy refuses, the hook delivers.
 if launchctl print gui/$UID/local.cowbell >/dev/null 2>&1; then
   n=$(pgrep -f "cowbell/daemon\.py|[ /]daemon\.py$" | wc -l | tr -d ' ')
