@@ -580,11 +580,12 @@ func logoImage(_ s: IconState, t: Double = 0, level: CGFloat = 0) -> NSImage {
     return img
 }
 
-/// The 1024 px app icon: graphite squircle, warm white bell, mint-to-teal bars.
+/// The 1024 px app icon: a flat light grey squircle (#D8D8D8) with the pill mark in charcoal (#3F4345).
 func renderAppIcon(to path: String) -> Bool {
     let n = 1024
-    guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: n, pixelsHigh: n, bitsPerSample: 8, samplesPerPixel: 4,
+    guard let raw = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: n, pixelsHigh: n, bitsPerSample: 8, samplesPerPixel: 4,
                                      hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+          let rep = raw.retagging(with: .sRGB),          // sRGB, so the hex colours land exactly
           let ctx = NSGraphicsContext(bitmapImageRep: rep) else { return false }
     NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = ctx
     let body = NSRect(x: 100, y: 100, width: 824, height: 824)       // Apple's macOS icon grid
@@ -592,15 +593,11 @@ func renderAppIcon(to path: String) -> Bool {
     NSGraphicsContext.current?.saveGraphicsState()
     let sh = NSShadow(); sh.shadowColor = NSColor.black.withAlphaComponent(0.35); sh.shadowBlurRadius = 24; sh.shadowOffset = NSSize(width: 0, height: -10)
     sh.set()
-    NSColor(calibratedRed: 0.11, green: 0.115, blue: 0.13, alpha: 1).setFill(); shape.fill()
+    let light = NSColor(srgbRed: 0xD8 / 255.0, green: 0xD8 / 255.0, blue: 0xD8 / 255.0, alpha: 1)
+    let charcoal = NSColor(srgbRed: 0x3F / 255.0, green: 0x43 / 255.0, blue: 0x45 / 255.0, alpha: 1)
+    light.setFill(); shape.fill()
     NSGraphicsContext.current?.restoreGraphicsState()
-    NSGradient(starting: NSColor(calibratedRed: 0.21, green: 0.22, blue: 0.25, alpha: 1),
-               ending: NSColor(calibratedRed: 0.08, green: 0.085, blue: 0.1, alpha: 1))!.draw(in: shape, angle: -90)
-    NSColor(white: 1, alpha: 0.08).setStroke(); shape.lineWidth = 4; shape.stroke()
-    let grad = NSGradient(starting: NSColor(calibratedRed: 0.17, green: 0.70, blue: 0.69, alpha: 1),
-                          ending: NSColor(calibratedRed: 0.49, green: 0.95, blue: 0.78, alpha: 1))!
-    drawLogo(.idle, t: 0, level: 0, in: body.insetBy(dx: 130, dy: 130),
-             color: NSColor(calibratedRed: 0.95, green: 0.94, blue: 0.91, alpha: 1), stroke: 1.4, bars: grad)
+    drawLogo(.idle, t: 0, level: 0, in: body.insetBy(dx: 130, dy: 130), color: charcoal, stroke: 1.4)
     NSGraphicsContext.restoreGraphicsState()
     guard let png = rep.representation(using: .png, properties: [:]) else { return false }
     return (try? png.write(to: URL(fileURLWithPath: path))) != nil
