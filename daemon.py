@@ -428,19 +428,47 @@ def next_index():
     return None
 
 
+_out_device = None
+
+
+def fresh_output(stream):
+    """Open the audio output on the Mac's CURRENT default device. PortAudio lists devices once, at start,
+    so headphones plugged in later (or another app switching the output) were never followed: speech kept
+    going to the old device and you heard nothing. Re-scanning takes about 5 ms, once per item."""
+    global _out_device
+    if stream is not None:
+        stream.close()
+    sd._terminate(); sd._initialize()
+    name = sd.query_devices(kind="output")["name"]
+    if name != _out_device:
+        log(f"audio output: {name}")
+        _out_device = name
+    out = sd.OutputStream(samplerate=SR, channels=1, dtype="float32")
+    out.start()
+    return out
+
+
 def speaker(model):
-    global current
-    stream = sd.OutputStream(samplerate=SR, channels=1, dtype="float32")
-    stream.start()
+    global current, listening
+    stream = None
     while True:
         with cond:
             while in_call or listening or next_index() is None:
                 cond.wait(timeout=1.0)   # timeout: focus/mute changes made by editing config.json
+                if listening and time.time() - listening_since > LISTEN_MAX:
+                    listening = False
+                    log(f"still 'listening' after {LISTEN_MAX} s with no word from the helper: speaking again")
             item = pending.pop(next_index())
             cancel = threading.Event()
             current = (item, cancel)
         done = False
         try:
+            try:
+                stream = fresh_output(stream)
+            except Exception as e:
+                log(f"audio output failed: {e!r}")
+                stream = None
+                continue
             done = speak(model, stream, item, cancel)
         finally:
             with cond:
@@ -743,6 +771,8 @@ stt = None
 stt_ready = threading.Event()
 mlx_lock = threading.Lock()       # Kokoro and Whisper never run on the GPU at the same time
 listening = False                 # speech is held while the user dictates
+listening_since = 0.0
+LISTEN_MAX = 90                   # a lost listen_cancel can't hold speech for longer than this
 CLEANUP_SYS = (
     "You clean up dictated text before it is sent to a coding assistant. Remove filler words (um, uh, like, "
     "you know) and repeated words, apply self-corrections ('no wait, I mean X' keeps only X), and fix "
@@ -852,8 +882,10 @@ def dictate(msg: dict) -> dict:
 
 
 def set_listening(on: bool):
-    global listening
+    global listening, listening_since
     with cond:
+        if on:
+            listening_since = time.time()
         if on and not listening and current:
             # Stop it and do NOT queue it again: restarting it after every dictation repeats what
             # the user already heard. It stays in Recent (menu bar) and in Catch me up.

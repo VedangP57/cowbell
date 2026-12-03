@@ -34,11 +34,17 @@ if CommandLine.arguments.count > 2, CommandLine.arguments[1] == "--render-icon" 
     exit(renderAppIcon(to: CommandLine.arguments[2]) ? 0 : 1)
 }
 
+/// Messages to the service go out one at a time, in order, over its socket. (Launching a process per
+/// message let a quick "listen_cancel" overtake its "listen_start", leaving the service stuck listening.)
+let serviceQueue = DispatchQueue(label: "cowbell.service")
+
 func send(_ args: [String]) {
-    let p = Process()
-    p.executableURL = URL(fileURLWithPath: ctl)
-    p.arguments = args
-    try? p.run()
+    guard let type = args.first else { return }
+    var obj: [String: Any] = ["type": type]
+    if args.count > 1 {
+        if type == "unmute" { obj["project"] = args[1] } else if let id = Int(args[1]) { obj["id"] = id }
+    }
+    post(obj)
 }
 
 /// Send JSON to the voice service and wait for its JSON answer (used for dictation).
@@ -330,7 +336,7 @@ final class Pill {
 
 // ---------------------------------------------------------------- recording
 final class Recorder {
-    let engine = AVAudioEngine()
+    var engine = AVAudioEngine()
     var samples = [Float]()
     let lock = NSLock()
     var converter: AVAudioConverter?
@@ -340,6 +346,7 @@ final class Recorder {
 
     func start() -> Bool {
         lock.lock(); samples.removeAll(keepingCapacity: true); lock.unlock()
+        engine = AVAudioEngine()      // fresh each time: a reused engine can go silent after the mic device changes
         let input = engine.inputNode
         let inFormat = input.outputFormat(forBus: 0)
         guard inFormat.sampleRate > 0 else { log("no microphone input"); return false }
@@ -447,12 +454,17 @@ final class PushToTalk {
         }
         send(["listen_start"])
         selfRecordingUntil = Date().addingTimeInterval(1.5)
-        guard rec.start() else { send(["listen_cancel"]); pill.show(.failed("Microphone unavailable")); phase = .blocked; return }
+        guard rec.start() else {
+            log("ptt: microphone failed to start"); send(["listen_cancel"])
+            pill.show(.failed("Microphone unavailable")); phase = .blocked; return
+        }
+        log("ptt: recording" + (replyMode ? " (reply mode)" : ""))
         phase = .recording(Date())
         pill.show(.listening)
     }
 
     func cancel() {
+        log("ptt: cancelled (another key pressed)")
         _ = rec.stop()
         pill.hide()
         send(["listen_cancel"])
@@ -461,12 +473,18 @@ final class PushToTalk {
     func finish(duration: Double) {
         let secs = rec.stop()
         phase = .idle
-        guard duration > 0.45, secs > 0.3 else { pill.hide(); send(["listen_cancel"]); return }
+        log(String(format: "ptt: released after %.2f s, %.2f s of audio", duration, secs))
+        guard duration > 0.45 else { pill.hide(); send(["listen_cancel"]); return }
+        guard secs > 0.3 else {
+            log("ptt: no audio came from the microphone")
+            pill.show(.failed("No sound from the microphone")); send(["listen_cancel"]); return
+        }
         guard rec.writeWav(dictationWav) else { pill.show(.failed("Could not save audio")); send(["listen_cancel"]); return }
         pill.show(.processing)
         let mode = replyMode ? "reply" : "insert"
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
         DispatchQueue.global().async {
+            serviceQueue.sync {}      // let listen_start and anything before it go out first
             let r = askService(["type": "dictate", "path": dictationWav, "mode": mode, "front_app": front])
             DispatchQueue.main.async { self.deliver(r) }
         }
@@ -474,9 +492,11 @@ final class PushToTalk {
 
     func deliver(_ r: [String: Any]?) {
         guard let r, r["ok"] as? Bool == true, let text = r["text"] as? String else {
+            log("ptt: failed: \((r?["error"] as? String) ?? "no answer from the voice service")")
             pill.show(.failed((r?["error"] as? String) ?? "Voice service not answering"))
             return
         }
+        log("ptt: delivered (\(r["action"] as? String ?? "paste"), \(text.count) characters)")
         switch r["action"] as? String ?? "paste" {
         case "reply": pill.show(.done("Sent to \(r["target"] as? String ?? "session")"))
         case "pane": pill.show(.done(""))
@@ -621,7 +641,12 @@ func renderAppIcon(to path: String) -> Bool {
 
 // ---------------------------------------------------------------- shared state for the menu bar
 func post(_ obj: [String: Any]) {
-    DispatchQueue.global().async { _ = askService(obj, timeout: 3) }
+    serviceQueue.async {
+        if askService(obj, timeout: 3) == nil, obj["type"] as? String != "dictate" {
+            // fire-and-forget messages get no reply; nil is normal. Log only if the socket is missing.
+            if !FileManager.default.fileExists(atPath: sockPath) { log("service not running: \(obj["type"] ?? "")") }
+        }
+    }
 }
 
 func ago(_ t: Double) -> String {
