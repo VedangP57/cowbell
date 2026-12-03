@@ -65,6 +65,14 @@ print -r -- "$*"' > $td/install.sh; chmod +x $td/install.sh
 rm -r $td
 grep -qF 'REPO=${COWBELL_SOURCE:-${0:A:h}}' $REPO/install.sh && ok "install.sh honours COWBELL_SOURCE" || bad "install.sh honours COWBELL_SOURCE"
 
+# A Cellar path (versioned, removed on upgrade) maps to Homebrew's stable opt folder.
+td=$(mktemp -d); mkdir -p $td/Cellar/cowbell/9.9.9/libexec $td/opt/cowbell; ln -s ../../Cellar/cowbell/9.9.9/libexec $td/opt/cowbell/libexec
+cp $REPO/cowbell $td/Cellar/cowbell/9.9.9/libexec/; print 9.9.9 > $td/Cellar/cowbell/9.9.9/libexec/VERSION
+print -r -- '#!/bin/zsh
+print -r -- "$COWBELL_SOURCE"' > $td/Cellar/cowbell/9.9.9/libexec/install.sh; chmod +x $td/Cellar/cowbell/9.9.9/libexec/install.sh
+[[ "$(env -u COWBELL_SOURCE $td/Cellar/cowbell/9.9.9/libexec/cowbell setup)" == "${td:A}/opt/cowbell/libexec" ]] \
+  && ok "setup from the Cellar uses the opt folder" || bad "setup from the Cellar uses the opt folder"
+rm -r $td
 # 2d. The release script refuses before it changes anything.
 $REPO/scripts/release.sh 1.2 --dry-run >/dev/null 2>&1 && bad "release refuses a bad version" || { [[ -x $REPO/scripts/release.sh ]] && ok "release refuses a bad version" || bad "release refuses a bad version (no script)"; }
 $REPO/scripts/release.sh 9.9.9 --dry-run >/dev/null 2>&1 && bad "release refuses a missing changelog entry" || { [[ -x $REPO/scripts/release.sh ]] && ok "release refuses a missing changelog entry" || bad "release refuses a missing changelog entry (no script)"; }

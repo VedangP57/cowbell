@@ -8,9 +8,11 @@
 SOCK=~/.local/state/cowbell/voice.sock
 [[ -n $COWBELL_INTERNAL ]] && exit 0   # the summarizer's own Claude session
 SRC=${COWBELL_SOURCE:-${0:A:h}}       # this repo, or Homebrew's opt folder
+# Homebrew's Cellar folder is versioned and removed on upgrade: use its stable opt link instead.
+[[ $SRC == */Cellar/cowbell/*/libexec ]] && SRC=${SRC%%/Cellar/cowbell/*}/opt/cowbell/libexec
 case $1 in
   --version|version) print "cowbell $(<$SRC/VERSION)"; exit 0 ;;
-  setup) shift; exec $SRC/install.sh "$@" ;;
+  setup) shift; COWBELL_SOURCE=$SRC exec $SRC/install.sh "$@" ;;
 esac
 case $1 in
   skip|stop|more|replay|faster|slower|jump|focus|catchup|mute|call_on|call_off|listen_start|listen_cancel) msg="{\"type\":\"$1\"}" ;;
