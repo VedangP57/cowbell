@@ -61,21 +61,30 @@ Needs an Apple Silicon Mac, Python 3.11, Xcode command line tools and
 session names and jump-to-pane.
 
 ```sh
+brew install vedangp57/cowbell/cowbell
+cowbell setup
+```
+
+`cowbell setup` downloads the voice and dictation models (about 770 MB), builds the menu bar app and
+adds the Claude Code hooks. Then reply to any Claude Code session and listen. Running sessions may
+need a restart to pick up the hooks.
+
+Want just one part? `cowbell setup --only voice` (hear your sessions, no dictation model) or
+`cowbell setup --only dictation` (push-to-talk in any app, no Claude Code hooks).
+
+Update with `brew upgrade cowbell && cowbell setup`. Setup never changes your Cowbell settings.
+Check your version with `cowbell --version`, and see what changed in [CHANGELOG.md](CHANGELOG.md).
+
+<details>
+<summary><b>Without Homebrew</b></summary>
+
+```sh
 git clone https://github.com/VedangP57/cowbell.git && cd cowbell && ./install.sh
 ```
 
-The first run downloads the voice and dictation models (about 770 MB). Then reply to any Claude
-Code session and listen. Running sessions may need a restart to pick up the hooks.
-
-Want just one part?
-
-```sh
-./install.sh --only voice       # hear your sessions, no dictation model
-./install.sh --only dictation   # push-to-talk in any app, no Claude Code hooks
-```
-
-Run `./install.sh` again at any time to update or add the other part. It never changes your Cowbell settings.
+`./install.sh` takes the same `--only voice` / `--only dictation` options. Run it again after `git pull`.
 Coming from **claude-voice**? Run it from here: it moves your settings, models and history over.
+</details>
 
 ## Good to know
 
