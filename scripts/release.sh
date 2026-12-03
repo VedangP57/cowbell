@@ -10,19 +10,36 @@ cd ${0:A:h:h}
 v=${1:-}; dry=${2:-}
 die() { print -u2 "release: $1"; exit 1; }
 
+# sha256 of a downloaded file; never the hash of an empty or failed download
+tarball_sha() {
+  local sha="" i
+  for i in {1..10}; do
+    sha=$(curl -fsSL "$1" | shasum -a 256 | cut -d' ' -f1) || sha=""
+    [[ ${#sha} == 64 && $sha != e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 ]] && { print -r -- $sha; return 0; }
+    sleep ${COWBELL_RETRY_SECS:-3}
+  done
+  return 1
+}
+if [[ $v == --sha ]]; then COWBELL_RETRY_SECS=0 tarball_sha "$dry" || die "could not download $dry"; exit 0; fi
+
 [[ $v =~ '^[0-9]+\.[0-9]+\.[0-9]+$' ]] || die "usage: scripts/release.sh X.Y.Z [--dry-run]"
 grep -qx "## $v.*" CHANGELOG.md 2>/dev/null || grep -q "^## $v\b" CHANGELOG.md || die "CHANGELOG.md has no '## $v' entry"
 [[ -z $(git status --porcelain) ]] || die "commit or stash your changes first"
 git rev-parse -q --verify "refs/tags/v$v" >/dev/null && die "tag v$v already exists"
 remote=$(git remote -v | awk '/[:\/]VedangP57\/cowbell(\.git)? \(push\)/ {print $1; exit}')
 [[ -n $remote ]] || die "no git remote points at VedangP57/cowbell"
+if [[ -z ${COWBELL_NO_FETCH:-} ]]; then
+  git fetch -q $remote main
+  [[ -z $(git ls-remote --tags $remote "v$v") ]] || die "tag v$v already exists on $remote"
+fi
+git merge-base --is-ancestor $remote/main HEAD || die "this branch is not built on $remote/main: pull or switch branch first"
 if [[ $dry == --dry-run ]]; then print ok; exit 0; fi
 
 print -r -- $v > VERSION
 git add VERSION
 git diff --cached --quiet || git commit -qm "Release $v"
 git tag -a "v$v" -m "Cowbell $v"
-git push -q $remote HEAD:main "v$v"
+git push -q --atomic $remote HEAD:main "v$v"
 
 notes=$(mktemp)
 awk -v v="$v" '$0 ~ "^## "v {on=1; next} /^## / && on {exit} on' CHANGELOG.md > $notes
@@ -30,9 +47,7 @@ gh release create "v$v" --repo VedangP57/cowbell --title "Cowbell $v" --notes-fi
 rm -f $notes
 
 url="https://github.com/VedangP57/cowbell/archive/refs/tags/v$v.tar.gz"
-sha=""
-for i in {1..10}; do sha=$(curl -fsSL $url | shasum -a 256 | cut -d' ' -f1) && [[ -n $sha ]] && break; sleep 3; done
-[[ ${#sha} == 64 ]] || die "could not download $url"
+sha=$(tarball_sha $url) || die "could not download $url"
 
 tap=$(mktemp -d)
 taprepo=$(git remote get-url $remote | sed 's|cowbell\(\.git\)\{0,1\}$|homebrew-cowbell.git|')

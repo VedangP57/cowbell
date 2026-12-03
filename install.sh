@@ -19,11 +19,12 @@ SETTINGS=${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json
 say_step() { print -P "%F{cyan}==>%f $1"; }
 
 VOICE=true DICTATION=true
+again=${COWBELL_SOURCE:+cowbell setup}; again=${again:-./install.sh}   # what to tell the user to run
 case "${1:-}${2:+ $2}" in
   "") ;;
   "--only voice"|--voice-only) DICTATION=false ;;
   "--only dictation"|--dictation-only) VOICE=false ;;
-  *) print "usage: ./install.sh [--only voice | --only dictation]"; exit 2 ;;
+  *) print "usage: $again [--only voice | --only dictation]"; exit 2 ;;
 esac
 
 [[ $(uname -m) == arm64 ]] || { print "cowbell needs an Apple Silicon Mac (MLX)."; exit 1; }
@@ -159,8 +160,8 @@ tmp=$(mktemp)
 rm -f $tmp
 
 say_step "Done"
-if ! $VOICE; then print "Installed: dictation (hold Control+Option and talk). Add the voice with ./install.sh"
-elif ! $DICTATION; then print "Installed: the voice. Add dictation with ./install.sh"
+if ! $VOICE; then print "Installed: dictation (hold Control+Option and talk). Add the voice with $again"
+elif ! $DICTATION; then print "Installed: the voice. Add dictation with $again"
 else print "Installed: the voice and dictation."; fi
 print "Log:      $STATE/daemon.log"
 print "Settings: $S/config.json"

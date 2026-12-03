@@ -73,6 +73,25 @@ print -r -- "$COWBELL_SOURCE"' > $td/Cellar/cowbell/9.9.9/libexec/install.sh; ch
 [[ "$(env -u COWBELL_SOURCE $td/Cellar/cowbell/9.9.9/libexec/cowbell setup)" == "${td:A}/opt/cowbell/libexec" ]] \
   && ok "setup from the Cellar uses the opt folder" || bad "setup from the Cellar uses the opt folder"
 rm -r $td
+# The release script never publishes the checksum of a failed download.
+tf=$(mktemp); print -n "cowbell" > $tf
+[[ "$($REPO/scripts/release.sh --sha file://$tf 2>/dev/null)" == "$(shasum -a 256 < $tf | cut -c1-64)" ]] \
+  && ! $REPO/scripts/release.sh --sha file:///nonexistent/cowbell.tar.gz >/dev/null 2>&1 \
+  && ok "release checksum: real file only" || bad "release checksum: real file only"
+rm -f $tf
+# The release script refuses when this branch is not built on the remote's main.
+tc=$(mktemp -d); git clone -q $REPO $tc/c 2>/dev/null
+( cd $tc/c && git remote add public git@github.com:VedangP57/cowbell.git \
+  && git update-ref refs/remotes/public/main $(git commit-tree -m other $(git hash-object -t tree /dev/null)) \
+  && print "\n## 9.9.9\n- test" >> CHANGELOG.md && git commit -qam test && cp $REPO/scripts/release.sh scripts/ \
+  && COWBELL_NO_FETCH=1 scripts/release.sh 9.9.9 --dry-run >/dev/null 2>&1 ) \
+  && bad "release refuses a branch not built on main" || ok "release refuses a branch not built on main"
+rm -rf $tc
+# Setup messages name the command the user actually has.
+u_brew=$(COWBELL_SOURCE=/x zsh $REPO/install.sh --bogus 2>&1)
+u_clone=$(env -u COWBELL_SOURCE zsh $REPO/install.sh --bogus 2>&1)
+if [[ $u_brew == "usage: cowbell setup "* && $u_clone == "usage: ./install.sh "* ]] && ! grep -qF 'with ./install.sh"' $REPO/install.sh; then
+  ok "install.sh names cowbell setup under Homebrew"; else bad "install.sh names cowbell setup under Homebrew"; fi
 # 2d. The release script refuses before it changes anything.
 $REPO/scripts/release.sh 1.2 --dry-run >/dev/null 2>&1 && bad "release refuses a bad version" || { [[ -x $REPO/scripts/release.sh ]] && ok "release refuses a bad version" || bad "release refuses a bad version (no script)"; }
 $REPO/scripts/release.sh 9.9.9 --dry-run >/dev/null 2>&1 && bad "release refuses a missing changelog entry" || { [[ -x $REPO/scripts/release.sh ]] && ok "release refuses a missing changelog entry" || bad "release refuses a missing changelog entry (no script)"; }
