@@ -56,8 +56,8 @@ When a session is waiting for your approval, the bell rings, so you don't come b
 
 ## Install
 
-Needs an Apple Silicon Mac, Python 3.11, Xcode command line tools and
-[Claude Code](https://claude.com/claude-code). [herdr](https://herdr.dev) is optional and adds
+Needs an Apple Silicon Mac on macOS 15 or later, the Xcode command line tools
+(`xcode-select --install`) and [Claude Code](https://claude.com/claude-code). Homebrew brings Python 3.11. [herdr](https://herdr.dev) is optional and adds
 session names and jump-to-pane.
 
 ```sh
