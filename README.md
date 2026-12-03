@@ -1,59 +1,124 @@
-<p align="center"><img src="assets/icon-256.png" width="128" height="128" alt="Cowbell icon"></p>
+<h1 align="center">
+  <img src="assets/icon-256.png" width="112" height="112" alt="Cowbell icon"><br>
+  Cowbell
+</h1>
 
-# Cowbell
+<p align="center">
+  <b>A bell for your herd.</b><br>
+  Cowbell reads your Claude Code sessions aloud and rings when one needs you,<br>
+  so you can stop checking them.
+</p>
 
-**Stop checking your Claude Code sessions. Listen to them.**
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#what-you-hear">What you hear</a> ·
+  <a href="#talk-back">Talk back</a> ·
+  <a href="#hotkeys">Hotkeys</a> ·
+  <a href="#settings">Settings</a> ·
+  <a href="#how-it-works">How it works</a>
+</p>
 
-Run five sessions, look away, and hear each one as it finishes: *"acme api, auth refactor.
-Tests pass, ready for review."* When a session is waiting for your approval, a chime tells you
-so you don't come back 20 minutes later to find it stuck. Hold two keys to talk back.
+<p align="center">
+  <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-black">
+  <img alt="macOS on Apple Silicon" src="https://img.shields.io/badge/macOS-Apple%20Silicon-black">
+  <img alt="Works with Claude Code" src="https://img.shields.io/badge/works%20with-Claude%20Code-black">
+</p>
 
-- **Local voice.** Kokoro-82M on MLX, on your Mac. About 0.1–0.4 s to first sound. No API key, no cost.
-- **Local ears.** Whisper large-v3-turbo transcribes push-to-talk on your Mac.
-- **One honest catch:** it needs an Apple Silicon Mac. No Intel, Linux or Windows yet.
+<!-- Demo: a 30-second screen recording with sound goes here (assets/demo.mp4). -->
 
-Built for running 5–10 sessions at once in [herdr](https://herdr.dev), and it works without herdr too.
+Shepherds hang a bell on every animal so they can tell where it is without looking.
+Cowbell does the same for your coding agents. Run five sessions, look at something else, and
+hear each one as it finishes:
 
-> **What leaves your Mac:** speech and transcription never do. Two optional steps use your
-> Claude Code plan, so their text goes to Anthropic like any Claude Code prompt: spoken summaries
-> of long replies and dictation cleanup. Turn them off with `"summary": "first_part"` and
-> `"dictation_cleanup": "none"`.
->
-> An independent project. It isn't affiliated with or endorsed by Anthropic. Claude and Claude
-> Code are trademarks of Anthropic.
+> *"acme api, auth refactor. Tests pass, ready for review."*
+
+When a session is waiting for your approval, the bell rings, so you don't come back
+20 minutes later to find it stuck. Hold two keys and talk to answer it.
+
+- **Hear every session.** Each reply is read aloud, starting with its project and session name.
+  Long replies become a two-sentence summary.
+- **Know when you're needed.** A double cowbell strike means a session needs you, a tick that it's
+  done, a low tone that it failed. Focus mode stays quiet until something needs you.
+- **Talk back.** Hold ⌃⌥ and speak, and the words are typed where you are. Add ⇧ to send them
+  straight to the session that just spoke.
+- **A voice that runs on your Mac.** Kokoro and Whisper run locally on MLX. Speech starts about
+  0.1–0.4 s after a reply arrives. No API key, no extra cost.
+- **Polite.** It goes quiet while you're on a call or dictating, and after a call it tells you what came in.
+
+## Why Cowbell
+
+| Instead of… | The trouble | With Cowbell |
+|---|---|---|
+| Tabbing through terminals | You check the busy ones and miss the one that's waiting | The waiting one calls you |
+| macOS notifications | A banner says *something* finished, not what it said | You hear the answer |
+| [herdr](https://herdr.dev)'s pane status | It shows the blocked pane, if you're looking at herdr | It tells you out loud, wherever you are. They work best together. |
+| `say` in a hook | A robotic voice reads code blocks and paths | A natural voice, code and links left out, long replies summarized |
+
+## Install
+
+Needs an Apple Silicon Mac, Python 3.11, Xcode command line tools and
+[Claude Code](https://claude.com/claude-code). [herdr](https://herdr.dev) is optional and adds
+session names and jump-to-pane.
+
+```sh
+git clone https://github.com/VedangP57/cowbell.git && cd cowbell && ./install.sh
+```
+
+The first run downloads the voice and dictation models (about 770 MB). Then reply to any Claude
+Code session and listen. Running sessions may need a restart to pick up the hooks.
+
+Want just one part?
+
+```sh
+./install.sh --only voice       # hear your sessions, no dictation model
+./install.sh --only dictation   # push-to-talk in any app, no Claude Code hooks
+```
+
+Run `./install.sh` again at any time to update or add the other part. It never changes your Cowbell settings.
+Coming from **claude-voice**? Run it from here: it moves your settings, models and history over.
+
+## Good to know
+
+- **Apple Silicon only.** MLX needs it. No Intel, Linux or Windows yet.
+- **Claude Code only, for now.** Codex, Cursor and other agents aren't heard yet.
+- **What leaves your Mac:** speech and transcription never do. Two optional steps use your Claude
+  Code plan, so their text goes to Anthropic like any Claude Code prompt: summaries of long replies
+  and dictation cleanup. Turn them off with `"summary": "first_part"` and `"dictation_cleanup": "none"`.
+- **What stays on your Mac:** your last 100 dictations are kept in
+  `~/.local/state/cowbell/dictations.json` for the Dictation tab. Delete that file to clear them.
+
+---
 
 ## What you hear
-- **Each finished reply**, starting with the project and session: "acme api, auth refactor. …"
-- **Long replies (600+ characters):** a 2–3 sentence spoken summary, written by Claude Code
-  (Haiku, on your plan, about 3–6 s), then "There's more." If that fails, the first part is read.
-- **"needs your approval" / "has a question"** when a session is waiting on you. Claude Code sends
-  these after about 6 s without typing.
-- **API errors:** "billing service stopped with an error: rate limit."
-- **Background agents** finishing after a session went quiet: one line.
-- **Sound cues** before the words: chime = needs you, tick = done, low tone = failed.
 
-Replies from different sessions wait their turn. A session's newer reply replaces its own
+- **Each finished reply**, starting with the project and session: "acme api, auth refactor. …"
+- **Long replies** (600+ characters): a 2–3 sentence spoken summary written by Claude Code (Haiku,
+  about 3–6 s), then "There's more." Press ⌃⌥R for the whole reply. If the summary fails, the first part is read.
+- **"Needs your approval" / "has a question"** when a session is waiting on you. Claude Code sends
+  these after about 6 s without typing.
+- **Errors:** "billing service stopped with an error: rate limit."
+- **Background agents** that finish after a session went quiet: one line.
+- **Sound cues** before the words: the cowbell (two quick strikes) = needs you, tick = done, low tone = failed.
+
+Replies from different sessions wait their turn, and a session's newer reply replaces its own
 waiting one. Typing in a session silences that session only. Each project can have its own voice.
 
-## Talk back (push-to-talk, like Wispr Flow)
-- **Hold Control+Option** and speak. When you release, the text is typed where you are:
-  - in kitty, into the herdr pane you're looking at, without pressing Enter;
-  - in any other app, pasted at your cursor. This needs Accessibility permission once; until
-    you grant it, the text is copied and you press ⌘V.
-- **Hold Control+Option+Shift** and speak to reply straight to the session that last spoke.
-  The text is submitted, and you hear "Sent to …".
-- **The pill:** a black pill at the bottom of the screen. Ten bars follow your voice (smoothed:
-  fast rise, slow fall, redrawn every display frame), then a wave and spinner while it's working,
-  then a tick. It springs in and fades out; only the pill changes size, never its window.
-- **Speech pauses** while you talk.
-- **Pressing any other key** while holding Control+Option cancels, so the hotkeys below still work.
-- **How it works:** Whisper large-v3-turbo (4-bit, about 440 MB) transcribes on your Mac in about
-  1 s. Claude Code (Haiku) then cleans it up in about 2 s: it removes fillers, applies "no wait, I mean…"
-  and fixes misheard project names from `dictation_vocabulary` and your project list. It never
-  swaps one name for another. Set `"dictation_cleanup": "none"` to skip that step.
+## Talk back
 
-## Hotkeys (any app) and the menu bar icon
-| Control + Option + | Action |
+- **Hold ⌃⌥ and speak.** When you let go, the text is typed where you are: into the herdr pane
+  you're looking at (in kitty, without pressing Enter), or pasted at your cursor in any other app.
+  Pasting needs Accessibility permission once; until then the text is copied and you press ⌘V.
+- **Hold ⌃⌥⇧ and speak** to reply straight to the session that last spoke. It's submitted, and you
+  hear "Sent to …".
+- **The pill** at the bottom of the screen shows your voice while you talk, then a spinner, then a tick.
+- Speech pauses while you talk. Pressing any other key while holding ⌃⌥ cancels.
+- Whisper large-v3-turbo transcribes on your Mac in about 1 s. Claude Code (Haiku) then tidies it in
+  about 2 s: it removes filler words, applies "no wait, I mean…", and fixes misheard project names from
+  `dictation_vocabulary` and your project list.
+
+## Hotkeys
+
+| ⌃⌥ + | Action |
 |---|---|
 | S | Skip what's being read |
 | X | Stop and clear the queue |
@@ -62,104 +127,101 @@ waiting one. Typing in a session silences that session only. Each project can ha
 | J | Jump to the session that spoke (focuses its herdr pane) |
 | C | Catch me up: the latest unheard reply from each session |
 | F | Focus mode: only things that need you; replies wait |
-| M | Mute / unmute the project that just spoke (alerts still come through) |
+| M | Mute or unmute the project that just spoke (alerts still come through) |
 | = / - | Faster / slower |
-
-The menu bar icon is the Cowbell mark: a pill with four voice bars inside, the same shape as
-the dictation pill. The bars move while it speaks, follow your voice while you dictate, pulse while it's working, turn to dots in
-focus mode and to a pause sign on a call. A number next to it counts what's waiting.
-
-**Click it** for the panel. It has two tabs, **Voice** (the default) and **Dictation**.
-
-The **Voice** tab:
-- **Now playing:** the text with the current sentence highlighted, progress, and skip, stop,
-  full reply, replay and jump.
-- **Up next:** the queue. Hover over an item to play it now or drop it.
-- **Sessions:** every session that has spoken in the last 12 hours, marked new, needs you, working,
-  error or heard. Click one to jump to it; hover over it to mute or unmute its project.
-- **Recent:** the last 15 things it said, with search. Click one to play it again, play the full
-  reply, read it in a window, copy it or jump to it.
-- **Header:** speed and focus mode.
-
-The **Dictation** tab shows everything you've said, newest first, kept across restarts (the last 100):
-- **What was typed:** the final text, and where it went: typed into a terminal pane, sent to a
-  session, or pasted into an app.
-- **What it heard:** click a dictation to see the words before cleanup, and copy either version.
-- **Today's count** and a search box.
-
-**Right-click it** for the classic menu with every action.
-While any app uses the microphone (a call, dictation), nothing is spoken. Afterwards you hear
-"While you were on a call, N updates came in."
 
 From a terminal: `cowbell skip|stop|more|replay|jump|catchup|focus|mute|faster|slower|status`.
 
-## Install
-Needs an Apple Silicon Mac, Python 3.11 and Xcode command line tools (swiftc). The voice needs
-Claude Code. herdr is optional; without it you lose session names and jump.
+<details>
+<summary><b>The menu bar icon and panel</b></summary>
 
-```sh
-git clone https://github.com/VedangP57/cowbell.git && cd cowbell
-./install.sh                    # everything: the voice and dictation
-./install.sh --only voice       # just hear your sessions (no Whisper model)
-./install.sh --only dictation   # just push-to-talk dictation, in any app (no voice model, no hooks)
-```
+The icon is the Cowbell mark: a pill with four voice bars, the same shape as the dictation pill.
+The bars move while it speaks, follow your voice while you dictate, pulse while it's working, turn
+to dots in focus mode and to a pause sign on a call. A number next to it counts what's waiting.
 
-Every option includes the menu bar icon and the Control+Option keys. To add the other part later,
-run `./install.sh` again. Dictation without Claude Code installed skips the AI cleanup and types
-exactly what Whisper heard.
+**Click it** for the panel, with two tabs:
 
-Coming from the old **claude-voice**? Run `./install.sh` from here. It moves your settings, models and history over once, replaces the old hooks and services, and asks for the microphone once more.
+- **Voice**
+  - **Now playing:** the text with the current sentence highlighted, plus skip, stop, full reply,
+    replay and jump.
+  - **Up next:** the queue. Hover over an item to play it now or drop it.
+  - **Sessions:** every session from the last 12 hours, marked new, needs you, working, error or heard.
+  - **Recent:** the last 15 things it said, with search.
+- **Dictation**
+  - Everything you've said, newest first, and where it went.
+  - Click one to see what Whisper heard before cleanup, and copy either version.
 
-`install.sh` is safe to re-run. It does the following:
-- Creates a venv and downloads the Kokoro model (about 330 MB) into `~/.local/share/cowbell`.
-- Links the code there from this repo, so edits here go live after a restart.
-- Builds the Swift helper and signs it with a local certificate, made once and kept in its own
-  keychain in `~/.local/share/cowbell`. macOS then keeps the microphone permission across rebuilds.
-- Starts two launchd agents.
-- Adds the hooks to `~/.claude/settings.json`, backing it up first and adding each hook only once.
+**Right-click it** for a menu with every action.
+</details>
 
-After editing code: `launchctl kickstart -k gui/$UID/local.cowbell` (or `…-helper` after
-editing `hotkeys.swift`, which also needs `./install.sh` to rebuild).
+## Settings
 
-## Settings: `~/.local/share/cowbell/config.json`
-Picked up on the next message; no restart needed. Starts from `config.example.json`.
+`~/.local/share/cowbell/config.json`, picked up on the next message with no restart.
+
+<details>
+<summary><b>All settings</b></summary>
+
 - `project_voices`: project folder name → voice. Other projects get one from `voice_pool`.
-  - Female US voices: af_heart, af_bella, af_nicole, af_sarah, af_kore, af_aoede, af_nova, af_sky.
-  - British voices: bf_emma, bf_isabella, bf_alice, bf_lily.
-  - Male voices: am_*, bm_*.
-- `summary`: `"claude"` (Claude Code summary) or `"first_part"` (no AI). Also `summary_min_chars`
-  and `summary_model`.
+  - US female voices: af_heart, af_bella, af_nicole, af_sarah, af_kore, af_aoede, af_nova, af_sky.
+  - British female voices: bf_emma, bf_isabella, bf_alice, bf_lily.
+  - Male voices: am_\*, bm_\*.
+- `summary`: `"claude"` (Claude Code summary) or `"first_part"` (no AI). Also `summary_min_chars` and `summary_model`.
 - `short_version`: `false` reads every reply in full.
-- Dictation: `dictation`, `dictation_cleanup` ("claude" or "none"), `dictation_vocabulary`, `terminal_bundle_id`.
-- Other settings: `speed`, `sound_cues`, `say_session_name`, `quiet_during_calls`,
-  `announce_needs_you`, `announce_subagents`, `focus_mode`, `muted_projects`, `terminal_app`.
+- Dictation: `dictation`, `dictation_cleanup` (`"claude"` or `"none"`), `dictation_vocabulary`, `terminal_bundle_id`.
+- Also: `voice`, `speed`, `sound_cues`, `say_session_name`, `quiet_during_calls`, `announce_needs_you`,
+  `announce_subagents`, `focus_mode`, `muted_projects`, `terminal_app`.
+</details>
 
-## How it fits together
+## How it works
+
+<details>
+<summary><b>The pieces</b></summary>
+
 | Piece | Role |
 |---|---|
-| `speak.sh` | Claude Code hook for Stop, StopFailure, Notification, PreToolUse (AskUserQuestion) and SubagentStop. Adds the project (git repo name, so worktrees say the repo) and the herdr pane and title, then sends JSON to the service's Unix socket. Falls back to macOS `say` if the service is down. |
+| `speak.sh` | Claude Code hook for Stop, StopFailure, Notification, PreToolUse (AskUserQuestion) and SubagentStop. Adds the project (the git repo name, so worktrees say the repo) and the herdr pane and title, then sends JSON to the service's Unix socket. Falls back to macOS `say` if the service is down. |
 | `cowbell` | Sends commands to the service. Also the UserPromptSubmit hook. |
-| `daemon.py` | Keeps Kokoro loaded. Holds the queue and focus, mute and catch-up state. Asks Claude Code for summaries (`claude -p`, hooks, tools and MCP off). Plays sound cues. Writes `status.json` for the menu bar. Speaks sentence by sentence so audio starts fast. |
-| `hotkeys.swift` → `Cowbell.app` | Menu bar app with global hotkeys (Carbon RegisterEventHotKey, no permissions needed). Detects calls by asking Core Audio whether any app is recording from a microphone. Push-to-talk records with AVAudioEngine and shows the pill; the service transcribes. Built as an app bundle so macOS can ask for the microphone. |
+| `daemon.py` | Keeps Kokoro loaded and speaks sentence by sentence so audio starts fast. Holds the queue and the focus, mute and catch-up state. Asks Claude Code for summaries (`claude -p` with hooks, tools and MCP off). Transcribes dictation. |
+| `hotkeys.swift` → `Cowbell.app` | Menu bar app with global hotkeys (no permissions needed). Detects calls by asking Core Audio whether any app is recording. Records push-to-talk and shows the pill. |
 
-## If a session is silent
-1. Its pane may have `CLAUDE_CONFIG_DIR` set, so it never reads `~/.claude` hooks. Run
+`install.sh` creates a venv in `~/.local/share/cowbell` and downloads the models. It links the code
+there from this repo, so edits go live after a restart. It builds and signs the helper app with a local
+certificate, so macOS keeps the microphone permission across rebuilds. It starts two launchd agents and
+adds the hooks to `~/.claude/settings.json`, after backing that file up.
+
+After editing code: `launchctl kickstart -k gui/$UID/local.cowbell`. After editing `hotkeys.swift`:
+run `./install.sh` to rebuild.
+</details>
+
+<details>
+<summary><b>If a session is silent</b></summary>
+
+1. Its pane may have `CLAUDE_CONFIG_DIR` set, so it never reads the hooks in `~/.claude`. Run
    `unset CLAUDE_CONFIG_DIR && claude`.
-2. Check the log, `~/.local/state/cowbell/daemon.log`, which records every queued and spoken item.
-3. Restart the services with `launchctl kickstart -k gui/$UID/local.cowbell` and `…-helper`.
+2. Check `~/.local/state/cowbell/daemon.log`, which records every queued and spoken item.
+3. Restart: `launchctl kickstart -k gui/$UID/local.cowbell` and `…-helper`.
+</details>
 
-## Uninstall
+<details>
+<summary><b>Uninstall</b></summary>
+
 ```sh
 launchctl bootout gui/$UID/local.cowbell; launchctl bootout gui/$UID/local.cowbell-helper
-rm ~/Library/LaunchAgents/local.cowbell*.plist ~/.local/bin/cowbell   # the app lives in ~/.local/share/cowbell
+rm ~/Library/LaunchAgents/local.cowbell*.plist ~/.local/bin/cowbell
 security delete-keychain ~/.local/share/cowbell/signing.keychain-db   # the local signing certificate
 rm -rf ~/.local/share/cowbell ~/.local/state/cowbell
 ```
+
 Then remove the `cowbell` hooks from `~/.claude/settings.json`. The installer leaves
 `settings.json.backup-*` files in `~/.local/share/cowbell`, so copy one out before deleting that folder.
+</details>
 
 ## License and credits
-MIT, see `LICENSE`. The models are downloaded at install time and keep their own licenses:
-[Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0) and
+
+MIT licensed and free. The models are downloaded at install time and keep their own
+licenses: [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0) and
 [Whisper](https://github.com/openai/whisper) (MIT), run with [MLX](https://github.com/ml-explore/mlx).
-Issues and pull requests are welcome.
+Bug reports and pull requests are welcome in [Issues](https://github.com/VedangP57/cowbell/issues).
+
+Cowbell is an independent project. It isn't affiliated with or endorsed by Anthropic. Claude and
+Claude Code are trademarks of Anthropic.

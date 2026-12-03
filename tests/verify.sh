@@ -38,11 +38,13 @@ d.handle({"type": "replay"})
 check("voice on: replay queues a notice", len(d.pending) == 1)
 d.pending.clear()
 check("who() joins project and title", d.who({"project": "acme_api", "title": "auth refactor"}).startswith("acme api, auth refactor"))
+b = d.cowbell_cue(); d._cues.clear(); d.load_cues()
+check("needs-you cue is the cowbell, not a system sound", 0.3 < len(b) / d.SR < 1.0 and 0 < abs(b).max() <= 0.5 and d._cues["alert"][:len(b)].tolist() == b.tolist())
 EOF
 )
 print -l -- ${(M)${(f)logic}:#(PASS|FAIL)*}
 # fail on any FAIL line, and also if the script crashed before printing all 10 PASS lines
-[[ $logic == *FAIL* || ${#${(M)${(f)logic}:#PASS*}} -ne 10 ]] && { fail=1; [[ $logic == *Traceback* ]] && print -r -- "$logic" | tail -5; }
+[[ $logic == *FAIL* || ${#${(M)${(f)logic}:#PASS*}} -ne 11 ]] && { fail=1; [[ $logic == *Traceback* ]] && print -r -- "$logic" | tail -5; }
 
 # 2b. The installer records which parts are installed and never edits config.json.
 line=$(grep -F '> $S/installed' $REPO/install.sh)

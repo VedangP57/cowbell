@@ -264,12 +264,39 @@ def summarize(item):
 
 
 # ---------------------------------------------------------------- sound cues
-CUE_FILES = {"alert": "Glass", "question": "Glass", "done": "Tink", "failed": "Basso"}
+CUE_FILES = {"alert": "Glass", "question": "Glass", "done": "Tink", "failed": "Basso"}   # alert and question: the cowbell below; Glass only if it cannot be made
 _cues: dict = {}
 
 
+def cowbell_cue() -> np.ndarray:
+    """Cowbell's own "needs you" sound: two quick strikes of a small metal bell, made here
+    so it is ours rather than a system sound. Two inharmonic partials (about 1:1.48, like a
+    real cowbell), each the first odd harmonics of a square wave, with a sharp strike and a short ring."""
+    def strike(dur: float, gain: float) -> np.ndarray:
+        t = np.arange(int(SR * dur)) / SR
+        tone = np.zeros_like(t)
+        for f0, amp in ((562.0, 1.0), (835.0, 0.8)):
+            for h, w in ((1, 1.0), (3, 0.33), (5, 0.2)):
+                tone += amp * w * np.sin(2 * np.pi * f0 * h * t)
+        env = np.minimum(t / 0.002, 1.0) * (0.6 * np.exp(-t / 0.025) + 0.4 * np.exp(-t / 0.16))
+        return (tone * env * gain).astype(np.float32)
+    a, b = strike(0.16, 0.8), strike(0.42, 1.0)
+    out = np.zeros(len(a) + len(b), np.float32)
+    out[:len(a)] += a
+    out[len(a):] += b
+    return (out / np.abs(out).max() * 0.45).astype(np.float32)
+
+
 def load_cues():
+    try:
+        bell = cowbell_cue()
+        for name in ("alert", "question"):
+            _cues[name] = np.concatenate([bell, np.zeros(int(SR * 0.08), np.float32)])
+    except Exception as e:
+        log(f"cowbell cue not made: {e!r}")
     for name, f in CUE_FILES.items():
+        if name in _cues:
+            continue
         try:
             a, sr = sf.read(f"/System/Library/Sounds/{f}.aiff", dtype="float32")
             if a.ndim > 1:
