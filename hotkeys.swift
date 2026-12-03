@@ -22,6 +22,7 @@ let stateDir = home + "/.local/state/cowbell"
 let sockPath = stateDir + "/voice.sock"
 let statusPath = stateDir + "/status.json"
 let historyPath = stateDir + "/history.json"
+let dictationsPath = stateDir + "/dictations.json"
 let logPath = stateDir + "/daemon.log"
 let configPath = home + "/.local/share/cowbell/config.json"
 let dictationWav = stateDir + "/dictation.wav"
@@ -84,8 +85,20 @@ let keys: [(Int, UInt32, String)] = [
     (kVK_ANSI_Equal, 5, "="), (kVK_ANSI_Minus, 6, "-"), (kVK_ANSI_J, 7, "J"), (kVK_ANSI_F, 8, "F"),
     (kVK_ANSI_C, 9, "C"), (kVK_ANSI_M, 10, "M"),
 ]
+/// Is this part installed (install.sh writes ~/.local/share/cowbell/installed) and not turned off in config.json?
+func partOn(_ part: String) -> Bool {
+    let base = home + "/.local/share/cowbell/"
+    if let s = try? String(contentsOfFile: base + "installed", encoding: .utf8),
+       !s.split(whereSeparator: { $0 == " " || $0 == "\n" }).contains(Substring(part)) { return false }
+    if let d = FileManager.default.contents(atPath: base + "config.json"),
+       let c = try? JSONSerialization.jsonObject(with: d) as? [String: Any], c[part] as? Bool == false { return false }
+    return true
+}
+
+// Voice keys only when the voice is on: a dictation-only install leaves Control+Option letters to other apps.
 var refs = [EventHotKeyRef?](repeating: nil, count: keys.count)
-for (i, (key, id, name)) in keys.enumerated() {
+if !partOn("voice") { log("voice is off: Control+Option voice keys not registered") }
+for (i, (key, id, name)) in keys.enumerated() where partOn("voice") {
     let status = RegisterEventHotKey(UInt32(key), UInt32(controlKey | optionKey), EventHotKeyID(signature: OSType(0x43564F58), id: id),
                                      GetApplicationEventTarget(), 0, &refs[i])
     log(status == noErr ? "registered Control+Option+\(name)" : "FAILED to register Control+Option+\(name) (status \(status))")
@@ -401,7 +414,10 @@ final class PushToTalk {
         return false
     }
 
+    var isEnabled: () -> Bool = { true }     // false when installed with --only voice
+
     func tick() {
+        if case .idle = phase, !isEnabled() { return }
         let f = CGEventSource.flagsState(.combinedSessionState)
         let ctrlOpt = f.contains(.maskControl) && f.contains(.maskAlternate)
         let cmd = f.contains(.maskCommand)
@@ -620,6 +636,7 @@ func spokenName(_ p: String) -> String { p.replacingOccurrences(of: "_", with: "
 final class Store: ObservableObject {
     @Published var status: [String: Any] = [:]
     @Published var history: [[String: Any]] = []
+    @Published var dictations: [[String: Any]] = []
     @Published var micLevel: CGFloat = 0
     var stamps: [String: Date] = [:]
 
@@ -632,12 +649,13 @@ final class Store: ObservableObject {
     @discardableResult
     func poll() -> Bool {
         var changed = false
-        for p in [statusPath, historyPath] {
+        for p in [statusPath, historyPath, dictationsPath] {
             let m = (try? FileManager.default.attributesOfItem(atPath: p)[.modificationDate] as? Date) ?? .distantPast
             if stamps[p] != m {
                 stamps[p] = m; changed = true
                 if p == statusPath { status = readJSON(p) as? [String: Any] ?? [:] }
-                else { history = readJSON(p) as? [[String: Any]] ?? [] }
+                else if p == historyPath { history = readJSON(p) as? [[String: Any]] ?? [] }
+                else { dictations = readJSON(p) as? [[String: Any]] ?? [] }
             }
         }
         return changed
@@ -652,6 +670,8 @@ final class Store: ObservableObject {
     var muted: [String] { status["muted"] as? [String] ?? [] }
     var speed: Double { status["speed"] as? Double ?? 1.1 }
     var waiting: Int { i("waiting") + i("held") }
+    var voiceOn: Bool { status["voice_enabled"] as? Bool ?? true }
+    var dictationOn: Bool { status["dictation_enabled"] as? Bool ?? true }
 
     func iconState(dictating: PillMode?, pillVisible: Bool) -> IconState {
         if pillVisible, let d = dictating { return d == .processing ? .processing : .listening }
@@ -920,15 +940,99 @@ extension Notification.Name {
     static let openReader = Notification.Name("cv.openReader")
 }
 
+func appName(_ bundleID: String) -> String {
+    guard !bundleID.isEmpty, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return "" }
+    return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+}
+
+struct DictationRow: View {
+    let d: [String: Any]
+    @Binding var open: Int?
+    @State var hover = false
+    @State var copied = false
+    var body: some View {
+        let id = d["id"] as? Int ?? 0
+        let text = d["text"] as? String ?? ""
+        let raw = d["raw"] as? String ?? ""
+        let ok = d["ok"] as? Bool ?? false
+        let expanded = open == id
+        let (sym, place): (String, String) = {
+            if !ok { return ("exclamationmark.circle", (d["error"] as? String).map { "Failed: \($0)" } ?? "Failed") }
+            let target = d["target"] as? String ?? ""
+            switch d["action"] as? String ?? "" {
+            case "reply": return ("arrowshape.turn.up.left", "Sent to \(target.isEmpty ? "the session" : target)")
+            case "pane": return ("terminal", target.isEmpty ? "Typed into the terminal" : "Typed into \(target)")
+            default:
+                let a = appName(d["app"] as? String ?? "")
+                return ("doc.on.clipboard", a.isEmpty ? "Pasted" : "Pasted into \(a)")
+            }
+        }()
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(d["time"] as? String ?? "").font(.system(size: 11, design: .monospaced)).foregroundStyle(.tertiary)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(ok ? text : (raw.isEmpty ? "Nothing typed" : raw))
+                        .font(.system(size: 12.5)).foregroundStyle(ok ? .primary : .secondary)
+                        .lineLimit(expanded ? nil : 2).fixedSize(horizontal: false, vertical: expanded)
+                    HStack(spacing: 4) {
+                        Image(systemName: sym).font(.system(size: 9.5))
+                        Text(place).lineLimit(1)
+                        if let s = d["secs"] as? Double { Text("· \(String(format: "%.1f", s)) s").foregroundStyle(.tertiary) }
+                    }
+                    .font(.system(size: 10.5)).foregroundStyle(ok ? Color.secondary : Color.red.opacity(0.85))
+                }
+                Spacer(minLength: 0)
+            }
+            if expanded {
+                VStack(alignment: .leading, spacing: 6) {
+                    if ok && !raw.isEmpty && raw != text {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("WHAT IT HEARD").font(.system(size: 9.5, weight: .semibold)).foregroundStyle(.tertiary).kerning(0.5)
+                            Text(raw).font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    HStack(spacing: 2) {
+                        IconButton(symbol: copied ? "checkmark" : "doc.on.doc", help: "Copy the text") {
+                            NSPasteboard.general.clearContents(); NSPasteboard.general.setString(ok ? text : raw, forType: .string)
+                            copied = true
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { copied = false }
+                        }
+                        if ok && !raw.isEmpty && raw != text {
+                            IconButton(symbol: "text.quote", help: "Copy what it heard, before cleanup") {
+                                NSPasteboard.general.clearContents(); NSPasteboard.general.setString(raw, forType: .string)
+                            }
+                        }
+                    }
+                }
+                .padding(.leading, 40)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .padding(.horizontal, 8).padding(.vertical, 6)
+        .contentShape(Rectangle())
+        .background(RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(expanded ? 0.06 : (hover ? 0.05 : 0))))
+        .onHover { hover = $0 }
+        .onTapGesture { withAnimation(.spring(duration: 0.28, bounce: 0.1)) { open = expanded ? nil : id } }
+    }
+}
+
 struct Dashboard: View {
     @ObservedObject var store: Store
     @ObservedObject var pill: PillModel
     @State var search = ""
     @State var open: Int? = nil
+    @State var tab = 0                 // 0 = Voice, 1 = Dictation
+    @State var dsearch = ""
+    @State var dopen: Int? = nil
+    @Namespace var ns
+
+    /// The tab shown: Voice by default; only the installed part when just one is.
+    var shown: Int { !store.voiceOn ? 1 : (!store.dictationOn ? 0 : tab) }
 
     var stateLine: String {
         if pill.visible, pill.mode == .listening { return "Listening…" }
         if pill.visible, pill.mode == .processing { return "Writing what you said…" }
+        if !store.voiceOn { return store.dictations.isEmpty ? "Hold ⌃⌥ and talk" : "\(dictatedToday) dictation\(dictatedToday == 1 ? "" : "s") today" }
         if store.b("in_call") { return "On a call · holding speech" }
         if !store.s("speaking").isEmpty { return "Speaking · \(store.s("speaking"))" }
         if store.b("focus") { return "Focus · only what needs you" }
@@ -939,8 +1043,47 @@ struct Dashboard: View {
     var body: some View {
         VStack(spacing: 0) {
             header.padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 10)
+            if store.voiceOn && store.dictationOn {
+                tabBar.padding(.horizontal, 12).padding(.bottom, 10)
+            }
             Divider().opacity(0.5)
             ScrollView {
+                if shown == 1 { dictationTab } else { voiceTab }
+            }
+            Divider().opacity(0.5)
+            footer.padding(.horizontal, 12).padding(.vertical, 8)
+        }
+        .frame(width: 380, height: 580)
+    }
+
+    var tabBar: some View {
+        HStack(spacing: 2) {
+            ForEach([(0, "Voice", "speaker.wave.2"), (1, "Dictation", "mic")], id: \.0) { t in
+                Button {
+                    withAnimation(.spring(duration: 0.28, bounce: 0.12)) { tab = t.0 }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: t.2).font(.system(size: 10.5, weight: .semibold))
+                        Text(t.1).font(.system(size: 12, weight: .medium))
+                    }
+                    .frame(maxWidth: .infinity).frame(height: 24)
+                    .foregroundStyle(shown == t.0 ? Color.primary : Color.secondary)
+                    .background {
+                        if shown == t.0 {
+                            RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(0.1))
+                                .matchedGeometryEffect(id: "tab", in: ns)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(2)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.05)))
+    }
+
+    var voiceTab: some View {
                 VStack(alignment: .leading, spacing: 14) {
                     if let now = store.now {
                         NowPlaying(store: store, now: now).transition(.opacity.combined(with: .scale(scale: 0.97)))
@@ -965,11 +1108,59 @@ struct Dashboard: View {
                 }
                 .padding(12)
                 .animation(.spring(duration: 0.3, bounce: 0.08), value: store.now?["text"] as? String)
-            }
-            Divider().opacity(0.5)
-            footer.padding(.horizontal, 12).padding(.vertical, 8)
+    }
+
+    var dictatedToday: Int {
+        let start = Calendar.current.startOfDay(for: Date()).timeIntervalSince1970
+        return store.dictations.filter { ($0["ts"] as? Double ?? 0) >= start && ($0["ok"] as? Bool ?? false) }.count
+    }
+
+    var dictationTab: some View {
+        let q = dsearch.trimmingCharacters(in: .whitespaces).lowercased()
+        let rows = store.dictations.filter { d in
+            q.isEmpty || ["text", "raw"].contains { ((d[$0] as? String) ?? "").lowercased().contains(q) }
         }
-        .frame(width: 380, height: 580)
+        let live = pill.visible && (pill.mode == .listening || pill.mode == .processing)
+        return VStack(alignment: .leading, spacing: 14) {
+            Card {
+                HStack(spacing: 10) {
+                    Image(systemName: live ? "waveform" : "mic.fill").font(.system(size: 17))
+                        .foregroundStyle(live ? Color.accentColor : .secondary)
+                        .symbolEffect(.variableColor.iterative, isActive: live)
+                        .frame(width: 22)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(live ? (pill.mode == .listening ? "Listening…" : "Writing what you said…") : "Hold ⌃⌥ and talk")
+                            .font(.system(size: 12.5, weight: .medium))
+                        Text(store.voiceOn ? "Add ⇧ to send it to the session that last spoke" : "Release to type it where your cursor is")
+                            .font(.system(size: 11.5)).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 0) {
+                        Text("\(dictatedToday)").font(.system(size: 17, weight: .semibold).monospacedDigit()).contentTransition(.numericText())
+                        Text("today").font(.system(size: 10.5)).foregroundStyle(.tertiary)
+                    }
+                }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    SectionTitle(text: "What you said")
+                    HStack(spacing: 4) {
+                        Image(systemName: "magnifyingglass").font(.system(size: 10)).foregroundStyle(.tertiary)
+                        TextField("Search", text: $dsearch).textFieldStyle(.plain).font(.system(size: 11.5))
+                    }
+                    .padding(.horizontal, 7).padding(.vertical, 3)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.06)))
+                    .frame(width: 150)
+                }
+                if rows.isEmpty {
+                    Text(store.dictations.isEmpty ? "Nothing dictated yet. Hold ⌃⌥ anywhere and speak." : "No matches.")
+                        .font(.system(size: 11.5)).foregroundStyle(.tertiary).padding(8)
+                }
+                ForEach(rows.indices, id: \.self) { i in DictationRow(d: rows[i], open: $dopen) }
+            }
+        }
+        .padding(12)
+        .animation(.spring(duration: 0.3, bounce: 0.08), value: store.dictations.first?["id"] as? Int)
     }
 
     var header: some View {
@@ -982,6 +1173,12 @@ struct Dashboard: View {
                     .contentTransition(.opacity).animation(.easeOut(duration: 0.2), value: stateLine)
             }
             Spacer()
+            if store.voiceOn { voiceControls }
+        }
+    }
+
+    var voiceControls: some View {
+        HStack(spacing: 10) {
             HStack(spacing: 0) {
                 IconButton(symbol: "minus", help: "Slower  ⌃⌥-") { post(["type": "slower"]) }
                 Text(String(format: "%.1f×", store.speed)).font(.system(size: 11.5, weight: .medium).monospacedDigit())
@@ -1002,7 +1199,8 @@ struct Dashboard: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(store.b("in_call") ? "Holding speech during your call" : "Nothing playing").font(.system(size: 12.5, weight: .medium))
                     Text(store.i("unheard") > 0 ? "\(store.i("unheard")) session\(store.i("unheard") == 1 ? "" : "s") with something you haven't heard"
-                                                : "Hold ⌃⌥ anywhere to talk").font(.system(size: 11.5)).foregroundStyle(.secondary)
+                                                : (store.dictationOn ? "Hold ⌃⌥ anywhere to talk" : "Replies are read aloud as they finish"))
+                        .font(.system(size: 11.5)).foregroundStyle(.secondary)
                 }
                 Spacer()
                 if store.i("unheard") > 0 {
@@ -1039,9 +1237,12 @@ struct Dashboard: View {
 
     var footer: some View {
         HStack(spacing: 2) {
-            Text("⌃⌥ hold to talk · ⌃⌥⇧ reply").font(.system(size: 11)).foregroundStyle(.tertiary)
+            Text(!store.dictationOn ? "⌃⌥S skip · ⌃⌥L replay" : (store.voiceOn ? "⌃⌥ hold to talk · ⌃⌥⇧ reply" : "⌃⌥ hold to talk"))
+                .font(.system(size: 11)).foregroundStyle(.tertiary)
             Spacer()
-            IconButton(symbol: "text.bubble", help: "Catch me up  ⌃⌥C") { post(["type": "catchup"]) }
+            if store.voiceOn {
+                IconButton(symbol: "text.bubble", help: "Catch me up  ⌃⌥C") { post(["type": "catchup"]) }
+            }
             IconButton(symbol: "doc.plaintext", help: "Open the log") { NSWorkspace.shared.open(URL(fileURLWithPath: logPath)) }
             IconButton(symbol: "gearshape", help: "Open settings (config.json)") { NSWorkspace.shared.open(URL(fileURLWithPath: configPath)) }
         }
@@ -1319,6 +1520,7 @@ app.setActivationPolicy(.accessory)   // menu bar only, no Dock icon
 let menu = Menu()
 let ptt = PushToTalk()
 menu.ptt = ptt
+ptt.isEnabled = { menu.store.dictationOn }
 
 if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
     AVCaptureDevice.requestAccess(for: .audio) { ok in log("microphone access: \(ok)") }

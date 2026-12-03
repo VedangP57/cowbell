@@ -42,6 +42,7 @@ CONFIG = os.path.join(HOME, "config.json")
 SOCK = os.path.join(STATE, "voice.sock")
 STATUS = os.path.join(STATE, "status.json")
 HISTORY = os.path.join(STATE, "history.json")   # what was said recently, for the menu bar
+DICTATIONS = os.path.join(STATE, "dictations.json")   # what you said and what was typed, for the menu bar
 MODEL = "mlx-community/Kokoro-82M-bf16"
 HERDR = "/opt/homebrew/bin/herdr"
 MAX_CHARS = 8000
@@ -107,6 +108,27 @@ def voice_for(project: str) -> str:
 
 def muted(project) -> bool:
     return bool(project) and project in cfg().get("muted_projects", [])
+
+
+INSTALLED = os.path.join(HOME, "installed")   # written by install.sh: "voice dictation", "voice" or "dictation"
+
+
+def installed(part: str) -> bool:
+    try:
+        with open(INSTALLED) as f:
+            return part in f.read().split()
+    except FileNotFoundError:
+        return True    # installs from before this file existed have both parts
+
+
+def voice_on() -> bool:
+    """Installed (not --only dictation) and not turned off with "voice": false."""
+    return installed("voice") and bool(cfg().get("voice", True))
+
+
+def dictation_on() -> bool:
+    """Installed (not --only voice) and not turned off with "dictation": false."""
+    return installed("dictation") and bool(cfg().get("dictation", True))
 
 
 def focus_on() -> bool:
@@ -431,6 +453,8 @@ def write_status():
             "sessions": sorted(({"session": k, **v} for k, v in sessions.items() if v.get("project")),
                                key=lambda v: -v["time"]),
             "listening": listening,
+            "voice_enabled": voice_on(),
+            "dictation_enabled": dictation_on(),
             "updated": time.time(),
         }
         tmp = f"{STATUS}.{threading.get_ident()}.tmp"   # one temp file per thread: no write races
@@ -498,6 +522,8 @@ def cancel_current():
 
 
 def enqueue_front(item):
+    if not voice_on():
+        return
     i = 0
     while i < len(pending) and pending[i].get("kind") in URGENT:
         i += 1
@@ -524,6 +550,8 @@ def handle(msg: dict):
     kind = msg.get("type")
     c = cfg()
     with cond:
+        if not voice_on():       # dictation-only: no voice commands, nothing queued
+            return
         if kind == "speak" and str(msg.get("text", "")).strip():
             sess, what = msg.get("session"), msg.get("kind", "reply")
             msg["_added"] = time.time()
@@ -727,6 +755,8 @@ def vocabulary() -> list:
 def cleanup(raw: str) -> str:
     if cfg().get("dictation_cleanup", "claude") != "claude" or len(raw.split()) < 3:
         return raw
+    if not os.access(cfg().get("claude_bin", "/opt/homebrew/bin/claude"), os.X_OK):
+        return raw      # Claude Code not installed: type exactly what Whisper heard
     vocab = ", ".join(f"{w} ({re.sub(r'[_-]+', ' ', w)})" if re.search(r"[_-]", w) else w for w in vocabulary())
     try:
         r = subprocess.run(
@@ -781,7 +811,7 @@ def dictate(msg: dict) -> dict:
                 with cond:
                     notice(f"Sent to {who(last_meta)}.")
                     cond.notify_all()
-                return {"ok": True, "text": text, "action": "reply", "target": who(last_meta)}
+                return {"ok": True, "text": text, "raw": raw, "action": "reply", "target": who(last_meta)}
             log(f"herdr agent prompt failed: {r.stderr.strip()[:200]}")
         mode = "insert"   # no session to reply to: type it where the user is instead
     if msg.get("front_app") == cfg().get("terminal_bundle_id", "net.kovidgoyal.kitty"):
@@ -789,9 +819,9 @@ def dictate(msg: dict) -> dict:
         if pane:
             r = subprocess.run([HERDR, "pane", "send-text", pane, text], capture_output=True, text=True, timeout=5)
             if r.returncode == 0:
-                return {"ok": True, "text": text, "action": "pane", "target": title}
+                return {"ok": True, "text": text, "raw": raw, "action": "pane", "target": title}
             log(f"herdr pane send-text failed: {r.stderr.strip()[:200]}")
-    return {"ok": True, "text": text, "action": "paste"}
+    return {"ok": True, "text": text, "raw": raw, "action": "paste"}
 
 
 def set_listening(on: bool):
@@ -807,7 +837,46 @@ def set_listening(on: bool):
     write_status()
 
 
+def load_dictations() -> list:
+    try:
+        with open(DICTATIONS) as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return []
+    except Exception as e:
+        bad = f"{DICTATIONS}.damaged-{int(time.time())}"
+        os.replace(DICTATIONS, bad)
+        log(f"dictation history could not be read ({e!r}); kept it as {bad} and started a new one")
+        return []
+
+
+dictations: list = []     # newest first, kept across restarts
+_dict_lock = threading.Lock()
+
+
+def remember_dictation(msg: dict, out: dict, secs: float):
+    """Keep the last 100 dictations: what was heard, what was typed, and where it went."""
+    if out.get("error") == "nothing heard":
+        return
+    with _dict_lock:
+        nid = (dictations[0]["id"] + 1) if dictations else 1
+        dictations.insert(0, {"id": nid, "time": time.strftime("%H:%M"), "ts": time.time(),
+                              "raw": out.get("raw", ""), "text": out.get("text", ""), "ok": bool(out.get("ok")),
+                              "error": out.get("error", ""), "action": out.get("action", ""),
+                              "target": out.get("target", ""), "app": msg.get("front_app", ""),
+                              "mode": msg.get("mode", "insert"), "secs": round(secs, 2)})
+        del dictations[100:]
+        try:
+            tmp = f"{DICTATIONS}.{threading.get_ident()}.tmp"
+            with open(tmp, "w") as f:
+                json.dump(dictations, f)
+            os.replace(tmp, DICTATIONS)
+        except Exception as e:
+            log(f"dictation history write failed: {e!r}")
+
+
 def serve_dictation(conn, msg):
+    t0 = time.perf_counter()
     try:
         out = dictate(msg)
     except Exception as e:
@@ -815,6 +884,7 @@ def serve_dictation(conn, msg):
         out = {"ok": False, "error": str(e)}
     finally:
         set_listening(False)
+    remember_dictation(msg, out, time.perf_counter() - t0)
     try:
         conn.sendall(json.dumps(out).encode())
     finally:
@@ -839,11 +909,15 @@ def single_instance():
 def main():
     _lock = single_instance()  # noqa: F841
     cfg()
-    load_cues()
-    model = load(MODEL)
-    list(model.generate(text="Ready.", voice=voice_for(None)))  # warm up
-    threading.Thread(target=speaker, args=(model,), daemon=True).start()
-    if cfg().get("dictation", True):
+    dictations[:] = load_dictations()
+    if voice_on():
+        load_cues()
+        model = load(MODEL)
+        list(model.generate(text="Ready.", voice=voice_for(None)))  # warm up
+        threading.Thread(target=speaker, args=(model,), daemon=True).start()
+    else:
+        log("voice is off (\"voice\": false): dictation only")
+    if dictation_on():
         threading.Thread(target=load_stt, daemon=True).start()
     else:
         stt_ready.set()

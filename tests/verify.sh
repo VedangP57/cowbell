@@ -24,12 +24,34 @@ check("long text splits into short + rest", 0 < len(short) <= 700 and len(rest) 
 check("short text kept whole", d.short_version("The build passed.", 450) == ("The build passed.", ""))
 check("failure detection", d.looks_failed("I couldn't reach the database.") and not d.looks_failed("All tests pass."))
 check("session title cleanup", d.spoken_title("Fix login redirect (#42)") == "Fix login redirect")
+import os, tempfile
+tmp = tempfile.mkdtemp()
+d.STATUS = os.path.join(tmp, "status.json")          # never touch the live status file
+d.INSTALLED = os.path.join(tmp, "installed")
+check("no install record means both parts", d.installed("voice") and d.installed("dictation"))
+open(d.INSTALLED, "w").write("dictation\n")
+check("dictation-only install turns the voice off", not d.voice_on() and d.installed("dictation") and not d.installed("voice"))
+d.pending.clear(); d.handle({"type": "replay"}); d.notice("test")
+check("voice off: commands queue nothing", len(d.pending) == 0)
+open(d.INSTALLED, "w").write("voice dictation\n")
+d.handle({"type": "replay"})
+check("voice on: replay queues a notice", len(d.pending) == 1)
+d.pending.clear()
 check("who() joins project and title", d.who({"project": "acme_api", "title": "auth refactor"}).startswith("acme api, auth refactor"))
 EOF
 )
 print -l -- ${(M)${(f)logic}:#(PASS|FAIL)*}
-# fail on any FAIL line, and also if the script crashed before printing all 6 PASS lines
-[[ $logic == *FAIL* || ${#${(M)${(f)logic}:#PASS*}} -ne 6 ]] && { fail=1; [[ $logic == *Traceback* ]] && print -r -- "$logic" | tail -5; }
+# fail on any FAIL line, and also if the script crashed before printing all 10 PASS lines
+[[ $logic == *FAIL* || ${#${(M)${(f)logic}:#PASS*}} -ne 10 ]] && { fail=1; [[ $logic == *Traceback* ]] && print -r -- "$logic" | tail -5; }
+
+# 2b. The installer records which parts are installed and never edits config.json.
+line=$(grep -F '> $S/installed' $REPO/install.sh)
+td=$(mktemp -d); for parts in "false true" "true false" "true true"; do
+  rec=$(S=$td VOICE=${parts% *} DICTATION=${parts#* } zsh -c "$line && cat \$S/installed"); print -n "$rec|"; done > $td/out
+rec=$(<$td/out); rm -r $td
+[[ $rec == "dictation|voice |voice dictation|" ]] && ok "install record for --only dictation" || bad "install record for --only dictation: '$rec'"
+grep -qE 'config\.json' <(grep -vE '^\s*#|cp \$REPO/config\.example\.json|^print' $REPO/install.sh) \
+  && bad "install.sh writes config.json (it must only create it)" || ok "install.sh leaves config.json alone"
 
 # 3. Running service: exactly one copy, a second copy refuses, the hook delivers.
 if launchctl print gui/$UID/local.cowbell >/dev/null 2>&1; then

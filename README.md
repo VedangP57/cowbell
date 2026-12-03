@@ -69,7 +69,9 @@ The menu bar icon is the Cowbell mark: a pill with four voice bars inside, the s
 the dictation pill. The bars move while it speaks, follow your voice while you dictate, pulse while it's working, turn to dots in
 focus mode and to a pause sign on a call. A number next to it counts what's waiting.
 
-**Click it** for the panel:
+**Click it** for the panel. It has two tabs, **Voice** (the default) and **Dictation**.
+
+The **Voice** tab:
 - **Now playing:** the text with the current sentence highlighted, progress, and skip, stop,
   full reply, replay and jump.
 - **Up next:** the queue. Hover over an item to play it now or drop it.
@@ -79,6 +81,12 @@ focus mode and to a pause sign on a call. A number next to it counts what's wait
   reply, read it in a window, copy it or jump to it.
 - **Header:** speed and focus mode.
 
+The **Dictation** tab shows everything you've said, newest first, kept across restarts (the last 100):
+- **What was typed:** the final text, and where it went: typed into a terminal pane, sent to a
+  session, or pasted into an app.
+- **What it heard:** click a dictation to see the words before cleanup, and copy either version.
+- **Today's count** and a search box.
+
 **Right-click it** for the classic menu with every action.
 While any app uses the microphone (a call, dictation), nothing is spoken. Afterwards you hear
 "While you were on a call, N updates came in."
@@ -86,13 +94,19 @@ While any app uses the microphone (a call, dictation), nothing is spoken. Afterw
 From a terminal: `cowbell skip|stop|more|replay|jump|catchup|focus|mute|faster|slower|status`.
 
 ## Install
-Needs an Apple Silicon Mac, Python 3.11, Xcode command line tools (swiftc) and Claude Code.
-herdr is optional; without it you lose session names and jump.
+Needs an Apple Silicon Mac, Python 3.11 and Xcode command line tools (swiftc). The voice needs
+Claude Code. herdr is optional; without it you lose session names and jump.
 
 ```sh
 git clone https://github.com/VedangP57/cowbell.git && cd cowbell
-./install.sh
+./install.sh                    # everything: the voice and dictation
+./install.sh --only voice       # just hear your sessions (no Whisper model)
+./install.sh --only dictation   # just push-to-talk dictation, in any app (no voice model, no hooks)
 ```
+
+Every option includes the menu bar icon and the Control+Option keys. To add the other part later,
+run `./install.sh` again. Dictation without Claude Code installed skips the AI cleanup and types
+exactly what Whisper heard.
 
 Coming from the old **claude-voice**? Run `./install.sh` from here. It moves your settings, models and history over once, replaces the old hooks and services, and asks for the microphone once more.
 
