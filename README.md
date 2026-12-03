@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/icon-256.png" width="128" height="128" alt="Cowbell icon"></p>
+
 # Cowbell
 
 **Stop checking your Claude Code sessions. Listen to them.**
@@ -63,8 +65,8 @@ waiting one. Typing in a session silences that session only. Each project can ha
 | M | Mute / unmute the project that just spoke (alerts still come through) |
 | = / - | Faster / slower |
 
-The menu bar icon is the Cowbell mark: a bell with three voice bars inside. The bell swings
-while it speaks. The bars follow your voice while you dictate, pulse while it's working, turn to dots in
+The menu bar icon is the Cowbell mark: a pill with four voice bars inside, the same shape as
+the dictation pill. The bars move while it speaks, follow your voice while you dictate, pulse while it's working, turn to dots in
 focus mode and to a pause sign on a call. A number next to it counts what's waiting.
 
 **Click it** for the panel:

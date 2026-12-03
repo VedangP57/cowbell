@@ -523,81 +523,50 @@ final class Reader {
 }
 
 // ---------------------------------------------------------------- logo
-// The Cowbell mark: a bell with three voice bars inside. 18x18 pt template image, drawn in code
-// so each state can animate it: the bell swings while it speaks, the bars follow your voice
-// while you dictate, pulse while it works, become dots in focus mode and a pause sign on a call.
+// The Cowbell mark: a pill (the same shape as the dictation pill) with four voice bars inside.
+// 18x18 pt template image, drawn in code so each state can animate it: the bars move while it
+// speaks, follow your voice while you dictate, pulse while it works, become dots in focus mode
+// and a pause sign on a call.
 enum IconState: Equatable { case idle, speaking, listening, processing, focus, call }
 
 /// Draw the mark into `rect` (geometry is in an 18x18 grid, y pointing down).
-/// `bars` are colours for the bars (nil = same as the outline).
+/// `bars` colours the bars (nil = same as the outline).
 func drawLogo(_ s: IconState, t: Double, level: CGFloat, in rect: NSRect, color: NSColor,
               stroke: CGFloat = 1.5, bars: NSGradient? = nil) {
     let k = rect.width / 18
     guard let g = NSGraphicsContext.current?.cgContext else { return }
     g.saveGState()
-    // move to an 18x18, y-down grid
     g.translateBy(x: rect.minX, y: rect.maxY)
     g.scaleBy(x: k, y: -k)
-    // the bell swings from its strap while speaking
-    if s == .speaking {
-        let a = 0.16 * sin(t * 7.0) * (0.75 + 0.25 * sin(t * 1.3))
-        g.translateBy(x: 9, y: 2.2); g.rotate(by: CGFloat(a)); g.translateBy(x: -9, y: -2.2)
-    }
     color.set()
-    // strap loop
-    let strap = NSBezierPath()
-    strap.move(to: NSPoint(x: 7.2, y: 4.4))
-    strap.line(to: NSPoint(x: 7.2, y: 2.6))
-    strap.curve(to: NSPoint(x: 8.6, y: 1.2), controlPoint1: NSPoint(x: 7.2, y: 1.8), controlPoint2: NSPoint(x: 7.8, y: 1.2))
-    strap.line(to: NSPoint(x: 9.4, y: 1.2))
-    strap.curve(to: NSPoint(x: 10.8, y: 2.6), controlPoint1: NSPoint(x: 10.2, y: 1.2), controlPoint2: NSPoint(x: 10.8, y: 1.8))
-    strap.line(to: NSPoint(x: 10.8, y: 4.4))
-    strap.lineWidth = stroke; strap.lineCapStyle = .round; strap.lineJoinStyle = .round; strap.stroke()
-    // bell body: narrow shoulders, wide mouth, soft corners
-    let body = NSBezierPath()
-    body.move(to: NSPoint(x: 6.2, y: 4.4))
-    body.line(to: NSPoint(x: 11.8, y: 4.4))
-    body.curve(to: NSPoint(x: 13.2, y: 5.6), controlPoint1: NSPoint(x: 12.6, y: 4.4), controlPoint2: NSPoint(x: 13.1, y: 4.9))
-    body.line(to: NSPoint(x: 14.6, y: 13.6))
-    body.curve(to: NSPoint(x: 13.6, y: 14.8), controlPoint1: NSPoint(x: 14.7, y: 14.3), controlPoint2: NSPoint(x: 14.3, y: 14.8))
-    body.line(to: NSPoint(x: 4.4, y: 14.8))
-    body.curve(to: NSPoint(x: 3.4, y: 13.6), controlPoint1: NSPoint(x: 3.7, y: 14.8), controlPoint2: NSPoint(x: 3.3, y: 14.3))
-    body.line(to: NSPoint(x: 4.8, y: 5.6))
-    body.curve(to: NSPoint(x: 6.2, y: 4.4), controlPoint1: NSPoint(x: 4.9, y: 4.9), controlPoint2: NSPoint(x: 5.4, y: 4.4))
-    body.close()
-    body.lineWidth = stroke; body.lineJoinStyle = .round; body.stroke()
-    // clapper, swinging the other way
-    var cx: CGFloat = 9
-    if s == .speaking { cx += CGFloat(-0.7 * sin(t * 7.0 - 0.6)) }
-    NSBezierPath(ovalIn: NSRect(x: cx - 1.15, y: 15.35, width: 2.3, height: 2.3)).fill()
+    let pill = NSBezierPath(roundedRect: NSRect(x: 1.25, y: 4.75, width: 15.5, height: 8.5), xRadius: 4.25, yRadius: 4.25)
+    pill.lineWidth = stroke; pill.stroke()
 
-    // voice bars inside the bell
-    let xs: [CGFloat] = [6.75, 9, 11.25], base: [CGFloat] = [3.2, 5.6, 3.8], w: CGFloat = 1.5, cy: CGFloat = 10.2
+    let xs: [CGFloat] = [5.4, 7.8, 10.2, 12.6], base: [CGFloat] = [2.4, 4.8, 3.8, 2.2], w: CGFloat = 1.4, cy: CGFloat = 9
     func bar(_ i: Int, _ h: CGFloat, alpha: CGFloat = 1) {
-        let h = max(w, min(7, h))
-        let r = NSRect(x: xs[i] - w / 2, y: cy - h / 2, width: w, height: h)
-        let p = NSBezierPath(roundedRect: r, xRadius: w / 2, yRadius: w / 2)
+        let h = max(w, min(5.4, h))
+        let p = NSBezierPath(roundedRect: NSRect(x: xs[i] - w / 2, y: cy - h / 2, width: w, height: h), xRadius: w / 2, yRadius: w / 2)
         if let bars { bars.draw(in: p, angle: 90) } else { color.withAlphaComponent(color.alphaComponent * alpha).set(); p.fill() }
     }
     switch s {
     case .idle:
-        for i in 0..<3 { bar(i, base[i]) }
+        for i in 0..<4 { bar(i, base[i]) }
     case .speaking:
-        for i in 0..<3 {
-            let v = abs(sin(t * [7.1, 9.3, 8.2][i] + Double(i) * 1.7))
-            bar(i, base[i] * CGFloat(0.55 + 0.6 * v))
+        for i in 0..<4 {
+            let v = abs(sin(t * [7.1, 9.3, 8.2, 6.4][i] + Double(i) * 1.7))
+            bar(i, base[i] * CGFloat(0.5 + 0.65 * v))
         }
     case .listening:
-        for i in 0..<3 { bar(i, 1.5 + (base[i] + 1.5) * level * [0.85, 1, 0.9][i]) }
+        for i in 0..<4 { bar(i, 1.4 + (base[i] + 1.2) * level * [0.8, 1, 0.95, 0.8][i]) }
     case .processing:
-        for i in 0..<3 {
-            let on = Int(t / 0.15) % 3 == i
-            bar(i, on ? base[i] : base[i] * 0.5, alpha: on ? 1 : 0.5)
+        for i in 0..<4 {
+            let on = Int(t / 0.13) % 4 == i
+            bar(i, on ? base[i] + 0.6 : base[i] * 0.5, alpha: on ? 1 : 0.45)
         }
     case .focus:
-        for i in 0..<3 { bar(i, w) }
+        for i in 0..<4 { bar(i, w) }
     case .call:
-        bar(0, 4.5, alpha: 0.45); bar(2, 4.5, alpha: 0.45)
+        bar(1, 4, alpha: 0.5); bar(2, 4, alpha: 0.5)
     }
     g.restoreGState()
 }
@@ -630,8 +599,8 @@ func renderAppIcon(to path: String) -> Bool {
     NSColor(white: 1, alpha: 0.08).setStroke(); shape.lineWidth = 4; shape.stroke()
     let grad = NSGradient(starting: NSColor(calibratedRed: 0.17, green: 0.70, blue: 0.69, alpha: 1),
                           ending: NSColor(calibratedRed: 0.49, green: 0.95, blue: 0.78, alpha: 1))!
-    drawLogo(.idle, t: 0, level: 0, in: body.insetBy(dx: 140, dy: 140),
-             color: NSColor(calibratedRed: 0.95, green: 0.94, blue: 0.91, alpha: 1), stroke: 1.25, bars: grad)
+    drawLogo(.idle, t: 0, level: 0, in: body.insetBy(dx: 130, dy: 130),
+             color: NSColor(calibratedRed: 0.95, green: 0.94, blue: 0.91, alpha: 1), stroke: 1.4, bars: grad)
     NSGraphicsContext.restoreGraphicsState()
     guard let png = rep.representation(using: .png, properties: [:]) else { return false }
     return (try? png.write(to: URL(fileURLWithPath: path))) != nil
