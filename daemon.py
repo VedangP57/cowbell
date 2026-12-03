@@ -370,18 +370,19 @@ def speak(model, stream, item, cancel) -> bool:
     write_status()
     cue = cue_for(item) if cfg().get("sound_cues", True) else ""
     log(f"speaking [{item.get('kind')}|{item.get('project')}|{voice}|cue={cue or '-'}] {text[:160]!r}")
-    t0, first, words, n = time.perf_counter(), None, None, 0
+    t0, first, words, n, gaps = time.perf_counter(), None, None, 0, 0
     chunks = [_cues[cue]] if cue in _cues else []
 
     def play(audio):
-        nonlocal first, n
+        nonlocal first, n, gaps
         for i in range(0, len(audio), 2400):  # 0.1 s slices so a cut-off is quick
             if cancel.is_set():
                 return
             if first is None:
                 first = time.perf_counter() - t0
                 log(f"first audio after {first*1000:.0f} ms")
-            stream.write(audio[i:i + 2400])
+            if stream.write(audio[i:i + 2400]):   # True: the speaker ran dry (heard as crackle)
+                gaps += 1
             n += len(audio[i:i + 2400])
 
     # The cue plays while the first sentence is generated, so the words follow it without a wait.
@@ -413,7 +414,7 @@ def speak(model, stream, item, cancel) -> bool:
             log(f"synth error: {e!r}")
     cue_done.join()
     done = not cancel.is_set()
-    log(f"played {n/SR:.1f} s" + ("" if done else " (cut off)"))
+    log(f"played {n/SR:.1f} s, {gaps} gaps" + ("" if done else " (cut off)"))
     return done
 
 
