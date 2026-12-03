@@ -55,6 +55,16 @@ rec=$(<$td/out); rm -r $td
 grep -qE 'config\.json' <(grep -vE '^\s*#|cp \$REPO/config\.example\.json|^print' $REPO/install.sh) \
   && bad "install.sh writes config.json (it must only create it)" || ok "install.sh leaves config.json alone"
 
+# 2c. Version, cowbell setup, and the source folder Homebrew sets.
+[[ "$($REPO/cowbell --version 2>/dev/null)" == "cowbell $(<$REPO/VERSION 2>/dev/null)" && -s $REPO/VERSION ]] \
+  && ok "cowbell --version" || bad "cowbell --version"
+td=$(mktemp -d); print -r -- '#!/bin/zsh
+print -r -- "$*"' > $td/install.sh; chmod +x $td/install.sh
+[[ "$(COWBELL_SOURCE=$td $REPO/cowbell setup --only voice 2>&1)" == "--only voice" ]] \
+  && ok "setup forwards to install.sh" || bad "setup forwards to install.sh"
+rm -r $td
+grep -qF 'REPO=${COWBELL_SOURCE:-${0:A:h}}' $REPO/install.sh && ok "install.sh honours COWBELL_SOURCE" || bad "install.sh honours COWBELL_SOURCE"
+
 # 3. Running service: exactly one copy, a second copy refuses, the hook delivers.
 if launchctl print gui/$UID/local.cowbell >/dev/null 2>&1; then
   n=$(pgrep -f "cowbell/daemon\.py|[ /]daemon\.py$" | wc -l | tr -d ' ')

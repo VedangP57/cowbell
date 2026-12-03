@@ -3,8 +3,15 @@
 #          unmute <project> | call_on | call_off | status | history
 #          history_play|history_full|history_jump <id>
 #          prompt-hook   (UserPromptSubmit hook: reads Claude's hook JSON)
+#          setup [--only voice|dictation]   (download models, build the app, add hooks)
+#          --version
 SOCK=~/.local/state/cowbell/voice.sock
 [[ -n $COWBELL_INTERNAL ]] && exit 0   # the summarizer's own Claude session
+SRC=${COWBELL_SOURCE:-${0:A:h}}       # this repo, or Homebrew's opt folder
+case $1 in
+  --version|version) print "cowbell $(<$SRC/VERSION)"; exit 0 ;;
+  setup) shift; exec $SRC/install.sh "$@" ;;
+esac
 case $1 in
   skip|stop|more|replay|faster|slower|jump|focus|catchup|mute|call_on|call_off|listen_start|listen_cancel) msg="{\"type\":\"$1\"}" ;;
   unmute) msg=$(/usr/bin/jq -nc --arg p "$2" '{type:"unmute",project:$p}') ;;
@@ -12,7 +19,7 @@ case $1 in
   history) /usr/bin/jq -r '.[] | "\(.id)  \(.time)  \(.who): \(.spoken[0:90])"' ~/.local/state/cowbell/history.json; exit 0 ;;
   status) /usr/bin/jq . ~/.local/state/cowbell/status.json; exit 0 ;;
   prompt-hook) msg=$(/usr/bin/jq -c '{type:"prompt",session:.session_id}') ;;
-  *) print "usage: cowbell skip|stop|more|replay|faster|slower|jump|focus|catchup|mute|unmute <project>|status"; exit 1 ;;
+  *) print "usage: cowbell setup [--only voice|dictation] | --version | skip|stop|more|replay|faster|slower|jump|focus|catchup|mute|unmute <project>|status"; exit 1 ;;
 esac
 [[ -S $SOCK ]] && print -rn -- "$msg" | /usr/bin/nc -U $SOCK 2>/dev/null
 [[ $1 == stop ]] && /usr/bin/pkill -x say

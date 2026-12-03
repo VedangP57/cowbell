@@ -10,7 +10,7 @@
 #   - Claude Code hooks merged into ~/.claude/settings.json (backed up first, added only once)
 set -euo pipefail
 
-REPO=${0:A:h}
+REPO=${COWBELL_SOURCE:-${0:A:h}}   # Homebrew sets this to its stable opt folder
 S=~/.local/share/cowbell
 STATE=~/.local/state/cowbell
 LA=~/Library/LaunchAgents

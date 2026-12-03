@@ -9,3 +9,4 @@ cowbell-helper
 *.backup*
 .DS_Store
 .claude/.verify-state/
+.superpowers/
