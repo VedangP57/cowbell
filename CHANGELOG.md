@@ -2,6 +2,14 @@
 
 All notable changes to Cowbell. Versions follow [semantic versioning](https://semver.org).
 
+## 0.1.2 — 2026-12-03
+
+- Fixes crackly, papery speech in 0.1.1. To follow the current output device, 0.1.1 restarted the audio
+  library before every item, and after three restarts every item crackled until the service restarted.
+  Cowbell now keeps one output stream per device and reads the current device from macOS directly.
+  A device plugged in after start restarts the service instead.
+- The log records playback gaps for each item.
+
 ## 0.1.1 — 2026-12-03
 
 - Words start sooner: the first sentence is generated while the cue plays, and the tick no longer

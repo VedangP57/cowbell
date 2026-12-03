@@ -22,10 +22,12 @@ Behaviour:
 - A subagent finishing is announced only when its session is idle (not mid-turn).
 - The menu bar helper reads ~/.local/state/cowbell/status.json.
 """
+import ctypes
 import json
 import os
 import re
 import socket
+import struct
 import subprocess
 import threading
 import time
@@ -437,21 +439,63 @@ def next_index():
 
 
 _out_device = None
+_ca = _cf = None
+
+
+def default_output_name() -> str:
+    """The Mac's current default output device, asked of CoreAudio directly (about 1 ms). PortAudio can't
+    tell: it lists devices once, and restarting it to list them again breaks playback after a few
+    restarts (every write then runs dry, which is heard as crackle). Returns "" if CoreAudio won't say."""
+    global _ca, _cf
+    try:
+        if _ca is None:
+            _ca = ctypes.CDLL("/System/Library/Frameworks/CoreAudio.framework/CoreAudio")
+            _cf = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+            _cf.CFStringGetCString.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_long, ctypes.c_uint32]
+            _cf.CFRelease.argtypes = [ctypes.c_void_p]
+
+        class Addr(ctypes.Structure):
+            _fields_ = [("sel", ctypes.c_uint32), ("scope", ctypes.c_uint32), ("elem", ctypes.c_uint32)]
+
+        def prop(obj, sel, out):
+            addr = Addr(struct.unpack(">I", sel)[0], struct.unpack(">I", b"glob")[0], 0)
+            size = ctypes.c_uint32(ctypes.sizeof(out))
+            return _ca.AudioObjectGetPropertyData(obj, ctypes.byref(addr), 0, None, ctypes.byref(size), ctypes.byref(out))
+
+        dev, ref = ctypes.c_uint32(), ctypes.c_void_p()
+        if prop(1, b"dOut", dev) or prop(dev.value, b"lnam", ref) or not ref.value:   # 1 = the system object
+            return ""
+        buf = ctypes.create_string_buffer(256)
+        ok = _cf.CFStringGetCString(ref, buf, 256, 0x08000100)                       # UTF-8
+        _cf.CFRelease(ref)
+        return buf.value.decode() if ok else ""
+    except Exception as e:
+        log(f"could not read the default output device: {e!r}")
+        return ""
+
+
+def restart_service(why: str):
+    log(f"{why}: restarting the service (launchd starts it again at once)")
+    os._exit(0)
 
 
 def fresh_output(stream):
-    """Open the audio output on the Mac's CURRENT default device. PortAudio lists devices once, at start,
-    so headphones plugged in later (or another app switching the output) were never followed: speech kept
-    going to the old device and you heard nothing. Re-scanning takes about 5 ms, once per item."""
+    """The output stream for the next item, on the Mac's CURRENT default device, so headphones plugged in
+    later are followed. The open stream is kept while the device stays the same. A device PortAudio already
+    knows gets a new stream; one plugged in after start restarts the service, never PortAudio itself."""
     global _out_device
+    name = default_output_name()
+    if stream is not None and stream.active and (not name or name == _out_device):
+        return stream
     if stream is not None:
         stream.close()
-    sd._terminate(); sd._initialize()
-    name = sd.query_devices(kind="output")["name"]
+    known = [i for i, d in enumerate(sd.query_devices()) if d["name"] == name and d["max_output_channels"] > 0]
+    if name and not known:
+        restart_service(f"new audio output {name!r}")
     if name != _out_device:
-        log(f"audio output: {name}")
+        log(f"audio output: {name or 'system default'}")
         _out_device = name
-    out = sd.OutputStream(samplerate=SR, channels=1, dtype="float32")
+    out = sd.OutputStream(samplerate=SR, channels=1, dtype="float32", device=known[0] if known else None)
     out.start()
     return out
 

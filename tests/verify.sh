@@ -59,11 +59,23 @@ d.stt = types.SimpleNamespace(generate=lambda *a, **k: types.SimpleNamespace(tex
 r1 = d.dictate({"path": "x", "mode": "insert", "front_app": "com.apple.Safari", "can_paste": False})
 r2 = d.dictate({"path": "x", "mode": "insert", "front_app": "com.apple.Safari"})
 check("dictation without Accessibility is recorded as copied", r1.get("action") == "copy" and r2.get("action") == "paste")
+# Restarting PortAudio breaks playback after a few restarts (every write runs dry: crackle), so the
+# service keeps one stream while the output device stays the same, and never restarts PortAudio.
+import sounddevice as sd
+restarts = []; real_term = sd._terminate; sd._terminate = lambda: restarts.append(1) or real_term()
+here = sd.query_devices(kind="output")["name"]; d.default_output_name = lambda: here
+s1 = d.fresh_output(None); same = all(d.fresh_output(s1) is s1 for _ in range(5)); s1.close()
+d.default_output_name = lambda: "A device plugged in after start"; why = []
+d.restart_service = lambda w: why.append(w) or (_ for _ in ()).throw(SystemExit)
+try: d.fresh_output(None)
+except SystemExit: pass
+sd._terminate = real_term
+check("one output stream per device, PortAudio never restarted", same and not restarts and len(why) == 1)
 EOF
 )
 print -l -- ${(M)${(f)logic}:#(PASS|FAIL)*}
-# fail on any FAIL line, and also if the script crashed before printing all 14 PASS lines
-[[ $logic == *FAIL* || ${#${(M)${(f)logic}:#PASS*}} -ne 14 ]] && { fail=1; [[ $logic == *Traceback* ]] && print -r -- "$logic" | tail -5; }
+# fail on any FAIL line, and also if the script crashed before printing all 15 PASS lines
+[[ $logic == *FAIL* || ${#${(M)${(f)logic}:#PASS*}} -ne 15 ]] && { fail=1; [[ $logic == *Traceback* ]] && print -r -- "$logic" | tail -5; }
 
 # 2b. The installer records which parts are installed and never edits config.json.
 line=$(grep -F '> $S/installed' $REPO/install.sh)
