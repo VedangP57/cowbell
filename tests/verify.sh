@@ -1,0 +1,50 @@
+#!/bin/zsh
+# Silent checks for cowbell (nothing is spoken). Exit 0 = all passed.
+set -u
+REPO=${0:A:h:h}
+S=~/.local/share/cowbell
+PY=$S/venv/bin/python
+fail=0
+ok()  { print "PASS $1"; }
+bad() { print "FAIL $1"; fail=1; }
+
+# 1. Everything parses / compiles.
+$PY -I -m py_compile $REPO/daemon.py && ok "daemon.py compiles" || bad "daemon.py compiles"
+for f in speak.sh cowbell install.sh tests/verify.sh; do zsh -n $REPO/$f && ok "$f parses" || bad "$f parses"; done
+swiftc -swift-version 5 -typecheck $REPO/hotkeys.swift 2>/dev/null && ok "hotkeys.swift typechecks" || bad "hotkeys.swift typechecks"
+
+# 2. Text logic (no audio, no model load).
+logic=$(HF_HUB_OFFLINE=1 PYTHONWARNINGS=ignore $PY -I - "$REPO" <<'EOF' 2>&1
+import sys; sys.path.insert(0, sys.argv[1]); import daemon as d
+def check(name, cond): print(("PASS " if cond else "FAIL ") + name)
+t = d.clean("## Done\nFixed `src/a.ts:42`.\n```js\nx=1\n```\nSee https://x.io now.")
+check("clean strips code, links, paths", "Code omitted" in t and "link" in t and "a file" in t and "```" not in t and "#" not in t)
+short, rest = d.short_version("Intro.\n\n" + "\n\n".join("Paragraph %d. " % i + "Detail here. " * 12 for i in range(8)), 450)
+check("long text splits into short + rest", 0 < len(short) <= 700 and len(rest) > 150)
+check("short text kept whole", d.short_version("The build passed.", 450) == ("The build passed.", ""))
+check("failure detection", d.looks_failed("I couldn't reach the database.") and not d.looks_failed("All tests pass."))
+check("session title cleanup", d.spoken_title("Fix login redirect (#42)") == "Fix login redirect")
+check("who() joins project and title", d.who({"project": "acme_api", "title": "auth refactor"}).startswith("acme api, auth refactor"))
+EOF
+)
+print -l -- ${(M)${(f)logic}:#(PASS|FAIL)*}
+# fail on any FAIL line, and also if the script crashed before printing all 6 PASS lines
+[[ $logic == *FAIL* || ${#${(M)${(f)logic}:#PASS*}} -ne 6 ]] && { fail=1; [[ $logic == *Traceback* ]] && print -r -- "$logic" | tail -5; }
+
+# 3. Running service: exactly one copy, a second copy refuses, the hook delivers.
+if launchctl print gui/$UID/local.cowbell >/dev/null 2>&1; then
+  n=$(pgrep -f "cowbell/daemon\.py|[ /]daemon\.py$" | wc -l | tr -d ' ')
+  [[ $n == 1 ]] && ok "exactly one voice service running" || bad "exactly one voice service running (found $n)"
+  out=$(HF_HOME=$S/hf HF_HUB_OFFLINE=1 PYTHONWARNINGS=ignore $PY -I $S/daemon.py 2>&1)
+  [[ $out == *"already running"* ]] && ok "second copy refuses to start" || bad "second copy refuses to start: $out"
+  L=~/.local/state/cowbell/daemon.log; n0=$(wc -l < $L)
+  cowbell status >/dev/null && ok "status readable" || bad "status readable"
+  # call_off outside a call changes nothing and speaks nothing
+  if print -rn -- '{"type":"call_off"}' | /usr/bin/nc -U ~/.local/state/cowbell/voice.sock; then
+    ok "socket accepts messages"; else bad "socket accepts messages"; fi
+  sleep 0.5; tail -n +$((n0+1)) $L | grep -q "bad message" && bad "service parsed message" || ok "service parsed message"
+else
+  print "SKIP service checks (local.cowbell not loaded)"
+fi
+
+exit $fail

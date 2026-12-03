@@ -1,0 +1,19 @@
+#!/bin/zsh
+# cowbell skip | stop | more | replay | faster | slower | jump | focus | catchup | mute
+#          unmute <project> | call_on | call_off | status | history
+#          history_play|history_full|history_jump <id>
+#          prompt-hook   (UserPromptSubmit hook: reads Claude's hook JSON)
+SOCK=~/.local/state/cowbell/voice.sock
+[[ -n $COWBELL_INTERNAL ]] && exit 0   # the summarizer's own Claude session
+case $1 in
+  skip|stop|more|replay|faster|slower|jump|focus|catchup|mute|call_on|call_off|listen_start|listen_cancel) msg="{\"type\":\"$1\"}" ;;
+  unmute) msg=$(/usr/bin/jq -nc --arg p "$2" '{type:"unmute",project:$p}') ;;
+  history_play|history_full|history_jump) msg=$(/usr/bin/jq -nc --arg t "$1" --argjson id "${2:-0}" '{type:$t,id:$id}') ;;
+  history) /usr/bin/jq -r '.[] | "\(.id)  \(.time)  \(.who): \(.spoken[0:90])"' ~/.local/state/cowbell/history.json; exit 0 ;;
+  status) /usr/bin/jq . ~/.local/state/cowbell/status.json; exit 0 ;;
+  prompt-hook) msg=$(/usr/bin/jq -c '{type:"prompt",session:.session_id}') ;;
+  *) print "usage: cowbell skip|stop|more|replay|faster|slower|jump|focus|catchup|mute|unmute <project>|status"; exit 1 ;;
+esac
+[[ -S $SOCK ]] && print -rn -- "$msg" | /usr/bin/nc -U $SOCK 2>/dev/null
+[[ $1 == stop ]] && /usr/bin/pkill -x say
+exit 0

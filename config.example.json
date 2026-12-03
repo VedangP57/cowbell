@@ -1,0 +1,44 @@
+{
+  "speed": 1.1,
+  "default_voice": "af_heart",
+  "project_voices": {
+    "my-app": "af_heart",
+    "my-other-app": "af_bella"
+  },
+  "voice_pool": [
+    "af_heart",
+    "af_bella",
+    "bf_emma",
+    "af_nicole",
+    "af_sarah",
+    "bf_isabella",
+    "af_kore",
+    "af_aoede"
+  ],
+  "short_version_chars": 450,
+  "quiet_during_calls": true,
+  "announce_subagents": true,
+  "announce_needs_you": true,
+  "short_version": true,
+  "summary": "claude",
+  "summary_model": "haiku",
+  "summary_min_chars": 600,
+  "claude_bin": "/opt/homebrew/bin/claude",
+  "say_session_name": true,
+  "sound_cues": true,
+  "focus_mode": false,
+  "muted_projects": [],
+  "terminal_app": "kitty",
+  "dictation": true,
+  "dictation_cleanup": "claude",
+  "dictation_cleanup_timeout": 8,
+  "terminal_bundle_id": "net.kovidgoyal.kitty",
+  "dictation_vocabulary": [
+    "Claude Code",
+    "PR",
+    "Stripe",
+    "Supabase",
+    "Vercel",
+    "herdr"
+  ]
+}

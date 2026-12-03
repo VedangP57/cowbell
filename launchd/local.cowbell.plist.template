@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>local.cowbell</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__HOME__/.local/share/cowbell/venv/bin/python</string>
+    <string>-I</string>
+    <string>__HOME__/.local/share/cowbell/daemon.py</string>
+  </array>
+  <key>WorkingDirectory</key><string>__HOME__/.local/share/cowbell</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HF_HOME</key><string>__HOME__/.local/share/cowbell/hf</string>
+    <key>HF_HUB_OFFLINE</key><string>1</string>
+    <key>PYTHONWARNINGS</key><string>ignore</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ProcessType</key><string>Interactive</string>
+  <key>StandardOutPath</key><string>__HOME__/.local/state/cowbell/daemon.log</string>
+  <key>StandardErrorPath</key><string>__HOME__/.local/state/cowbell/daemon.log</string>
+</dict>
+</plist>

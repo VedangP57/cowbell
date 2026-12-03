@@ -1,0 +1,11 @@
+venv/
+hf/
+__pycache__/
+*.pyc
+config.json
+summarizer-cwd/
+cowbell-helper
+*.bak*
+*.backup*
+.DS_Store
+.claude/.verify-state/
