@@ -495,9 +495,41 @@ def fresh_output(stream):
     if name != _out_device:
         log(f"audio output: {name or 'system default'}")
         _out_device = name
-    out = sd.OutputStream(samplerate=SR, channels=1, dtype="float32", device=known[0] if known else None)
-    out.start()
+    try:
+        out = sd.OutputStream(samplerate=SR, channels=1, dtype="float32", device=known[0] if known else None)
+        out.start()
+    except sd.PortAudioError as e:
+        # A device PortAudio knows BY NAME can still be stale: observed 2026-12-04, EarPods became the
+        # output 22 h after start and every open failed (-9986, AUHAL -10851) for 2.5 h, 82 replies
+        # dropped, until a restart re-read the device list. Restarting the service is the only refresh
+        # that doesn't break playback (see above), so do that, but at most once per cooldown: a device
+        # that fails even when fresh would otherwise restart the service on every reply.
+        if output_restart_allowed():
+            restart_service(f"could not open audio output {name!r} ({e})")
+        raise
     return out
+
+
+OUTPUT_RESTART_MARK = os.path.join(STATE, "output-restart")   # mtime = last restart for a failed open
+OUTPUT_RESTART_COOLDOWN = 120
+
+
+def output_restart_allowed(now=None) -> bool:
+    """True, and records the restart, unless one already happened within the cooldown. Kept in a file
+    because the restart wipes memory, and the restarted service is the one that must remember it."""
+    now = time.time() if now is None else now
+    try:
+        if now - os.path.getmtime(OUTPUT_RESTART_MARK) < OUTPUT_RESTART_COOLDOWN:
+            return False
+    except OSError:
+        pass
+    try:
+        with open(OUTPUT_RESTART_MARK, "w"):
+            pass
+        os.utime(OUTPUT_RESTART_MARK, (now, now))
+    except OSError:
+        return False   # can't record it, so can't bound it: don't risk a loop
+    return True
 
 
 def speaker(model):

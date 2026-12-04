@@ -2,6 +2,15 @@
 
 All notable changes to Cowbell. Versions follow [semantic versioning](https://semver.org).
 
+## Unreleased
+
+- The dictation pill shows over full-screen apps again. After the helper had run for about a day, its
+  one long-lived pill window stopped appearing over full-screen apps (a restart fixed it). The pill is
+  now a fresh window each time, and the log says whether macOS actually put it on screen.
+- Replies no longer go silent when an output device is replugged. A device the service already knew by
+  name could fail to open on every reply until a restart. A failed open now restarts the service once,
+  and not again within two minutes, so a broken device can't cause a restart loop.
+
 ## 0.1.2 — 2026-12-03
 
 - Fixes crackly, papery speech in 0.1.1. To follow the current output device, 0.1.1 restarted the audio

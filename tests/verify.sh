@@ -71,11 +71,26 @@ try: d.fresh_output(None)
 except SystemExit: pass
 sd._terminate = real_term
 check("one output stream per device, PortAudio never restarted", same and not restarts and len(why) == 1)
+# A device known by name whose open fails (stale after a replug) restarts the service once, then
+# not again within the cooldown, so a device that is really broken can't cause a restart loop.
+d.OUTPUT_RESTART_MARK = os.path.join(tmp, "output-restart")
+d.default_output_name = lambda: here; d._out_device = None; why = []
+real_os = sd.OutputStream
+def broken(*a, **k): raise sd.PortAudioError("Error opening OutputStream", -9986)
+sd.OutputStream = broken
+outcomes = []
+for _ in range(2):
+    try: d.fresh_output(None); outcomes.append("opened")
+    except SystemExit: outcomes.append("restarted")
+    except sd.PortAudioError: outcomes.append("raised")
+sd.OutputStream = real_os
+later = d.output_restart_allowed(now=time.time() + d.OUTPUT_RESTART_COOLDOWN + 1)
+check("failed open restarts once, not again within the cooldown", outcomes == ["restarted", "raised"] and len(why) == 1 and later)
 EOF
 )
 print -l -- ${(M)${(f)logic}:#(PASS|FAIL)*}
-# fail on any FAIL line, and also if the script crashed before printing all 15 PASS lines
-[[ $logic == *FAIL* || ${#${(M)${(f)logic}:#PASS*}} -ne 15 ]] && { fail=1; [[ $logic == *Traceback* ]] && print -r -- "$logic" | tail -5; }
+# fail on any FAIL line, and also if the script crashed before printing all 16 PASS lines
+[[ $logic == *FAIL* || ${#${(M)${(f)logic}:#PASS*}} -ne 16 ]] && { fail=1; [[ $logic == *Traceback* ]] && print -r -- "$logic" | tail -5; }
 
 # 2b. The installer records which parts are installed and never edits config.json.
 line=$(grep -F '> $S/installed' $REPO/install.sh)
