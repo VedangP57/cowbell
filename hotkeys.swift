@@ -273,29 +273,63 @@ struct PillContent: View {
 }
 
 final class Pill {
-    let panel: NSPanel
+    private(set) var panel: NSPanel
     let model = PillModel()
     var hideWork: DispatchWorkItem?
     static let size = NSSize(width: 460, height: 76)   // fixed; the capsule inside sizes itself
 
     init() {
-        panel = NSPanel(contentRect: NSRect(origin: .zero, size: Pill.size),
+        panel = Pill.makePanel(model)
+    }
+
+    /// A FRESH window for every appearance, never one reused from launch.
+    ///
+    /// Observed 2026-12-04: after the helper had run for ~22 hours, the pill
+    /// stopped appearing over full-screen apps. The window server kept the
+    /// window but reported it off-screen on every hold, while a newly made
+    /// window with the identical level and collection behaviour showed over the
+    /// same full-screen kitty. Restarting the helper fixed it. What wedged the
+    /// old window was not caught (display sleep or a monitor reconnect are the
+    /// suspects), so rather than guess at it, the pill never lives long enough
+    /// to be wedged: a 460×76 borderless panel costs nothing to rebuild.
+    /// `checkOnScreen` logs if this ever stops being enough.
+    static func makePanel(_ model: PillModel) -> NSPanel {
+        let p = NSPanel(contentRect: NSRect(origin: .zero, size: Pill.size),
                         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false          // the capsule draws its own shadow, so it never goes stale
-        panel.level = .statusBar
-        panel.ignoresMouseEvents = true
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        p.isReleasedWhenClosed = false   // ARC owns it; close() must not free it a second time
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.hasShadow = false              // the capsule draws its own shadow, so it never goes stale
+        p.level = .statusBar
+        p.ignoresMouseEvents = true
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         let host = NSHostingView(rootView: PillContent(m: model))
         host.sizingOptions = []
         host.frame = NSRect(origin: .zero, size: Pill.size)
-        panel.contentView = host
+        p.contentView = host
+        return p
+    }
+
+    /// Ask the window server, not AppKit: the wedged window was ordered front
+    /// on every hold and still never reached the screen.
+    func checkOnScreen(_ p: NSPanel) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            guard p === self.panel, self.model.visible else { return }   // replaced or hidden since
+            let info = CGWindowListCopyWindowInfo([.optionIncludingWindow], CGWindowID(p.windowNumber))
+                as? [[String: Any]]
+            let on = info?.first?[kCGWindowIsOnscreen as String] as? Bool ?? false
+            let front = NSWorkspace.shared.frontmostApplication?.localizedName ?? "?"
+            log(on ? "pill: on screen (front app: \(front))"
+                   : "pill: NOT on screen (front app: \(front), active space: \(p.isOnActiveSpace))")
+        }
     }
 
     func show(_ s: PillMode) {
         hideWork?.cancel()
         if !panel.isVisible || !model.visible {
+            panel.orderOut(nil)
+            panel.close()
+            panel = Pill.makePanel(model)
             let mouse = NSEvent.mouseLocation
             let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main!
             let f = screen.visibleFrame
@@ -305,6 +339,7 @@ final class Pill {
             model.env = 0; model.target = 0; model.lastT = 0
             panel.orderFrontRegardless()
             DispatchQueue.main.async { self.model.visible = true }
+            checkOnScreen(panel)
         } else {
             model.mode = s
         }
