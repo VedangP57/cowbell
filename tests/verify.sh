@@ -138,6 +138,18 @@ u_brew=$(COWBELL_SOURCE=/x zsh $REPO/install.sh --bogus 2>&1)
 u_clone=$(env -u COWBELL_SOURCE zsh $REPO/install.sh --bogus 2>&1)
 if [[ $u_brew == "usage: cowbell setup "* && $u_clone == "usage: ./install.sh "* ]] && ! grep -qF 'with ./install.sh"' $REPO/install.sh; then
   ok "install.sh names cowbell setup under Homebrew"; else bad "install.sh names cowbell setup under Homebrew"; fi
+# The release publishes as VedangP57 whatever gh account is active, and refuses before changing
+# anything when that login is missing. The fake gh answers only for VedangP57's own token.
+fg=$(mktemp -d); print -r -- '#!/bin/zsh
+case "$*" in
+  "auth token -u VedangP57") [[ -n ${FAKE_OWNER_TOKEN:-} ]] && print -r -- $FAKE_OWNER_TOKEN || exit 1 ;;
+  "api repos/VedangP57/cowbell --jq .permissions.push") [[ ${GH_TOKEN:-} == owner-token ]] && print true || print false ;;
+esac' > $fg/gh; chmod +x $fg/gh
+no_login=$(COWBELL_GH=$fg/gh $REPO/scripts/release.sh 9.9.9 --dry-run 2>&1)
+as_owner=$(COWBELL_GH=$fg/gh FAKE_OWNER_TOKEN=owner-token GH_TOKEN=other-account $REPO/scripts/release.sh 9.9.9 --dry-run 2>&1)
+rm -r $fg
+if [[ $no_login == *"not logged in as VedangP57"* && $as_owner != *VedangP57* && $as_owner == *CHANGELOG* ]]; then
+  ok "release publishes as VedangP57, whatever account is active"; else bad "release publishes as VedangP57: '$no_login' / '$as_owner'"; fi
 # 2d. The release script refuses before it changes anything.
 $REPO/scripts/release.sh 1.2 --dry-run >/dev/null 2>&1 && bad "release refuses a bad version" || { [[ -x $REPO/scripts/release.sh ]] && ok "release refuses a bad version" || bad "release refuses a bad version (no script)"; }
 $REPO/scripts/release.sh 9.9.9 --dry-run >/dev/null 2>&1 && bad "release refuses a missing changelog entry" || { [[ -x $REPO/scripts/release.sh ]] && ok "release refuses a missing changelog entry" || bad "release refuses a missing changelog entry (no script)"; }

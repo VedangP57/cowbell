@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Release Cowbell: scripts/release.sh X.Y.Z [--dry-run]
-#   1. checks: version shape, clean tree, a "## X.Y.Z" entry in CHANGELOG.md, tag not used yet
+#   1. checks: version shape, gh logged in as VedangP57, clean tree, a "## X.Y.Z" entry in CHANGELOG.md, tag not used yet
 #   2. writes VERSION, commits "Release X.Y.Z", tags vX.Y.Z
 #   3. pushes to the GitHub remote for VedangP57/cowbell and publishes the GitHub release
 #   4. points the Homebrew formula (VedangP57/homebrew-cowbell) at the new tarball and pushes it
@@ -23,6 +23,12 @@ tarball_sha() {
 if [[ $v == --sha ]]; then COWBELL_RETRY_SECS=0 tarball_sha "$dry" || die "could not download $dry"; exit 0; fi
 
 [[ $v =~ '^[0-9]+\.[0-9]+\.[0-9]+$' ]] || die "usage: scripts/release.sh X.Y.Z [--dry-run]"
+# gh acts as whichever account is active, and that can be another account of yours. Publish as the
+# repo's owner whatever is active, and refuse before anything is tagged or pushed if that can't work.
+owner=VedangP57; gh=${COWBELL_GH:-gh}   # COWBELL_GH: a stand-in gh, for tests
+GH_TOKEN=$($gh auth token -u $owner) || die "gh is not logged in as $owner: run 'gh auth login' (the active account can stay as it is)"
+export GH_TOKEN
+[[ $($gh api repos/$owner/cowbell --jq .permissions.push) == true ]] || die "the $owner login in gh can't push to $owner/cowbell"
 grep -qx "## $v.*" CHANGELOG.md 2>/dev/null || grep -q "^## $v\b" CHANGELOG.md || die "CHANGELOG.md has no '## $v' entry"
 [[ -z $(git status --porcelain) ]] || die "commit or stash your changes first"
 git rev-parse -q --verify "refs/tags/v$v" >/dev/null && die "tag v$v already exists"
@@ -43,7 +49,7 @@ git push -q --atomic $remote HEAD:main "v$v"
 
 notes=$(mktemp)
 awk -v v="$v" '$0 ~ "^## "v {on=1; next} /^## / && on {exit} on' CHANGELOG.md > $notes
-gh release create "v$v" --repo VedangP57/cowbell --title "Cowbell $v" --notes-file $notes
+$gh release create "v$v" --repo VedangP57/cowbell --title "Cowbell $v" --notes-file $notes
 rm -f $notes
 
 url="https://github.com/VedangP57/cowbell/archive/refs/tags/v$v.tar.gz"
