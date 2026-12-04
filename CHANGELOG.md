@@ -2,7 +2,7 @@
 
 All notable changes to Cowbell. Versions follow [semantic versioning](https://semver.org).
 
-## Unreleased
+## 0.1.3 — 2026-12-04
 
 - The dictation pill shows over full-screen apps again. After the helper had run for about a day, its
   one long-lived pill window stopped appearing over full-screen apps (a restart fixed it). The pill is
